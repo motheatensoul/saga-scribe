@@ -81,6 +81,30 @@ pub(crate) const SHOWN: &[&str] = &[
     "lb", "pb", "gap", "supplied", "del", "add", "unclear", "note",
 ];
 
+/// Elements the shorthand also shows inside a word, numeral or punctuation
+/// (`*{A}*nnat`, `.c{S}`, `.corr{a=b}`, `.space[3]`, `~///c=B`).
+const SHOWN_INSIDE: &[&str] = &["hi", "c", "seg", "surplus", "damage", "sic", "corr", "orig", "reg", "space", "cb"];
+
+/// Elements the shorthand also shows between tokens, besides the markup it
+/// shows around them (`project::shown_around`): `///c=B`, `.hs{…}`.
+const SHOWN_BETWEEN: &[&str] = &["cb", "handShift"];
+
+/// Whether the shorthand shows element `id` (or the text it holds), as the
+/// projector writes it; the rest is only seen in the XML view and the word
+/// panel.
+pub(crate) fn shown(tree: &Tree, id: NodeId) -> bool {
+    let Some(element) = tree.element(id) else { return true };
+    let local_name = local(&element.name);
+    if SHOWN.contains(&local_name) {
+        return true;
+    }
+    if in_token(tree, id) {
+        SHOWN_INSIDE.contains(&local_name)
+    } else {
+        SHOWN_BETWEEN.contains(&local_name) || super::project::shown_around(&element.name)
+    }
+}
+
 /// A file's transcription encoding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -168,7 +192,7 @@ pub fn infer(tree: &Tree, body: NodeId) -> Profile {
         if local_name == "w" {
             counts.words += 1;
         }
-        if !SHOWN.contains(&local_name) && !(super::project::shown_around(name) && !in_token(tree, id)) {
+        if !shown(tree, id) {
             *counts.hidden.entry(name.to_string()).or_default() += 1;
         }
         match local_name {
@@ -275,9 +299,13 @@ mod tests {
 
     #[test]
     fn markup_the_shorthand_doesnt_show() {
-        // `<s>` around words is shown (`.s{…}`), `<hi>` inside a word isn't
-        let p = profile_of("<p><s><w>a<hi rend=\"red\">b</hi></w></s> <w>c<hi>d</hi></w> <l><w>e</w></l></p>");
-        assert_eq!(p.counts.hidden.into_iter().collect::<Vec<_>>(), vec![("hi".to_string(), 2), ("l".to_string(), 1)]);
+        // `<s>` around words is shown (`.s{…}`), and `<hi>` inside a word
+        // (`a*{b}*`), column breaks and changes of hand; `<l>` and `<handShift>`
+        // inside a word aren't
+        let p = profile_of(
+            "<p><s><w>a<hi rend=\"red\">b</hi></w></s> <w>c<hi>d</hi></w> <cb n=\"B\"/><handShift new=\"#h1\"/> <l><w>e<handShift/>f<c>g</c></w></l></p>",
+        );
+        assert_eq!(p.counts.hidden.into_iter().collect::<Vec<_>>(), vec![("handShift".to_string(), 1), ("l".to_string(), 1)]);
     }
 
     #[test]

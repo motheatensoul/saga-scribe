@@ -229,7 +229,11 @@ fn known_decisions<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
 /// - 13: likewise highlighting, characters, segments, surplus text, damage
 ///   and substitutions (`*{ok}*` is inside its word, `*{ ok}*` around it), so
 ///   such markup over a whole word is shown.
-pub const DSL_RULES: u32 = 13;
+/// - 14: a word whose marks and expansions stand at different letters (facs
+///   `kn<am>&bar;</am>g&slong;`, dipl `k<ex>ono</ex>ngs`) has each where
+///   its level has it, `k{=ono}n{:bar:=}g:slong:`, no longer a whole
+///   `.abbr[facs]{dipl}`.
+pub const DSL_RULES: u32 = 14;
 
 impl ImportedDocument {
     /// Drops the copies of the file's XML that words and punctuation hold

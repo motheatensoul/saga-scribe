@@ -183,7 +183,10 @@ normalized level has the word as read:
   `<am>&kbar;</am>gs`, `k<ex>onun</ex>gs`, `konungs`: the letter's base letter (from
   MUFI's character list) was written, so it stays outside `<ex>`;
 - `hæn{=n}aR` is an expansion without a mark (`hæn<ex>n</ex>aR`), as diplomatic
-  transcriptions have them;
+  transcriptions have them, and `{:bar:=}` a mark without an expansion;
+- `k{=ono}n{:bar:=}gs` is a mark and an expansion at different letters, as some
+  transcriptions place them: `kn<am>&bar;</am>gs` on the facsimile level,
+  `k<ex>ono</ex>ngs` on the diplomatic one;
 - `{:et:=ok}` is a sign that stands for a whole word.
 
 In a transcription without levels, mark and expansion stand side by side
@@ -215,8 +218,10 @@ The older form `.abbr[kgs]{konungs}`, for a whole word, still works and is encod
 `<choice><abbr>kgs</abbr><expan>konungs</expan></choice>`. When a TEI file is imported, its
 `<am>` and `<ex>` are written as `{mark=expansion}` where they stand in the word, in the
 word's facsimile text; where the diplomatic level has other letterforms (`ꝼ` and `f`), it
-keeps them. Only a word whose marks and expansions don't pair up letter for letter is
-written whole, as `.abbr[facsimile]{diplomatic}`.
+keeps them. Where a mark and its expansion stand at different letters (`kn¯gs` and
+`k<ex>ono</ex>ngs`), each is written where its level has it (`k{=ono}n{:bar:=}gs`). Only
+a word whose levels have different letters besides them is written whole, as
+`.abbr[facsimile]{diplomatic}`.
 
 ### Word division
 
@@ -566,12 +571,14 @@ line breaks become `//`, page breaks `///`, each paragraph starts with `.p`, and
 Lemmas, analyses and normalized forms in the file are taken over, and its header is read
 into the [metadata editor](#manuscript-metadata).
 
-After a TEI file is imported, **Transcription of the imported file** shows how the file
+After a TEI file is imported, the **XML Import** dialog shows how the file
 encodes its transcription, as read from it: which levels its words have (facsimile,
 diplomatic, normalized) and how many of them have each, whether the levels are in a
 `<choice>`, how abbreviations and punctuation are encoded, the file's lineations if it has
-several, and the markup the shorthand doesn't show (such as `<l>`, or `<hi>` inside a
-word), with counts. That markup is kept as it is, also in words you edit. Words you add in the editor
+several, and the markup the shorthand doesn't show (such as `<l>`, or a `<handShift>`
+inside a word), with counts. Markup the shorthand has a form for (`<hi>`, `<cb>`,
+`<handShift>`, `<persName>` and the rest under [Other markup](#other-markup)) isn't
+listed. That markup is kept as it is, also in words you edit. Words you add in the editor
 are written with the levels ticked under **Levels**: change them if the file's reading is
 wrong, then **Confirm**. Words already in the file are not changed. The choice is saved
 with the project.

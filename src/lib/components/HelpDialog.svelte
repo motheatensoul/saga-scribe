@@ -88,6 +88,11 @@
             desc: "Expansion without a mark",
         },
         {
+            syntax: "k{=ono}n{:bar:=}gs",
+            output: "kn<am>&bar;</am>gs / k<ex>ono</ex>ngs",
+            desc: "Mark and expansion at different letters",
+        },
+        {
             syntax: "{:kbar:}gs",
             output: "<am>&kbar;</am>gs / k<ex>onun</ex>gs",
             desc: "Abbreviation with the store's expansion",

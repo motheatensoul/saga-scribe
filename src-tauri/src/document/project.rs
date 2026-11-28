@@ -45,6 +45,40 @@ fn letters(dsl: &str) -> usize {
     count
 }
 
+/// `dsl` split after its first `n` letters (as [`letters`] counts them).
+fn split_letters(dsl: &str, n: usize) -> (&str, &str) {
+    if n == 0 {
+        return ("", dsl);
+    }
+    let mut count = 0;
+    let mut chars = dsl.char_indices().peekable();
+    while let Some((_, c)) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+                count += 1;
+            }
+            ':' => {
+                let rest = &dsl[chars.peek().map_or(dsl.len(), |&(i, _)| i)..];
+                let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                if !name.is_empty() && rest.chars().nth(name.chars().count()) == Some(':') {
+                    for _ in 0..=name.chars().count() {
+                        chars.next();
+                    }
+                }
+                count += 1;
+            }
+            c if c.is_alphabetic() || c.is_numeric() => count += 1,
+            _ => {}
+        }
+        if count == n {
+            let end = chars.peek().map_or(dsl.len(), |&(i, _)| i);
+            return dsl.split_at(end);
+        }
+    }
+    (dsl, "")
+}
+
 /// The markers around `<am>` and `<ex>` while a word's levels are read for
 /// `{mark=expansion}` (noncharacters, which no text has): am open, am close,
 /// ex open, ex close.
@@ -1002,7 +1036,11 @@ impl Projector<'_> {
         }
         let (texts, ams) = pieces(&facs, MARKS[0], MARKS[1])?;
         let (dipl_texts, exs) = pieces(&dipl, MARKS[2], MARKS[3])?;
-        if ams.len() != exs.len() || ams.is_empty() || unfit(&ams, &exs) {
+        if unfit(&ams, &exs) {
+            return None;
+        }
+        let paired = || -> Option<String> {
+        if ams.len() != exs.len() || ams.is_empty() {
             return None;
         }
         let mut out = String::new();
@@ -1035,6 +1073,78 @@ impl Projector<'_> {
                 out.push_str(&format!("{am}={expansion_prefix}{ex}}}"));
                 expansion_end.set(out.len());
             }
+        }
+        Some(out)
+        };
+        if let Some(out) = paired() {
+            return Some(out);
+        }
+        // Marks and expansions at different letters (facs `kn<am>¯</am>gſ`,
+        // dipl `k<ex>ono</ex>ngs`): each where its level has it, a mark
+        // without expansion `{:bar:=}` and an expansion without mark
+        // `{=ono}`, together where they stand at the same letter
+        // (`k{=ono}n{:bar:=}g:slong:`)
+        let fused = ams.iter().any(|am| {
+            am.strip_prefix(':')
+                .and_then(|a| a.strip_suffix(':'))
+                .is_some_and(|name| !name.contains(':') && crate::entities::base_letter(name).is_some())
+        });
+        // Only letters and entities: a gap (`[...1]`), supplied text or a break
+        // around which an expansion would land is left to `.abbr[…]{…}`
+        let plain = |t: &String| t.chars().all(|c| c.is_alphanumeric() || c == ':' || c == '_');
+        let total: usize = texts.iter().map(|t| letters(t)).sum();
+        if fused
+            || !texts.iter().chain(&dipl_texts).all(plain)
+            || total != dipl_texts.iter().map(|t| letters(t)).sum::<usize>()
+        {
+            return None;
+        }
+        // The letter each expansion stands before
+        let mut at = 0;
+        let mut ex_places = Vec::with_capacity(exs.len());
+        for (text, ex) in dipl_texts.iter().zip(&exs) {
+            at += letters(text);
+            ex_places.push((at, ex.as_str()));
+        }
+        let mut ex_places = ex_places.into_iter().peekable();
+        let mut out = String::new();
+        let put = |out: &mut String, mark: &str, ex: &str| -> Option<()> {
+            open(out)?;
+            out.push_str(&format!("{mark}={ex}}}"));
+            expansion_end.set(out.len());
+            Some(())
+        };
+        let mut place = 0;
+        for (i, text) in texts.iter().enumerate() {
+            let mut rest = text.as_str();
+            let (start, end) = (place, place + letters(text));
+            // Expansions before letters of this text (an expansion at its
+            // start went with the mark before it, except for the first)
+            while let Some(&(p, ex)) = ex_places.peek() {
+                if p >= end || (p == start && i > 0) {
+                    break;
+                }
+                let (before, after) = split_letters(rest, p - place);
+                out.push_str(before);
+                place = p;
+                rest = after;
+                put(&mut out, "", ex)?;
+                ex_places.next();
+            }
+            out.push_str(rest);
+            place += letters(rest);
+            if let Some(am) = ams.get(i) {
+                // An expansion at the mark's letter goes with it
+                let ex = ex_places.next_if(|&(p, _)| p == place).map_or("", |(_, ex)| ex);
+                put(&mut out, am, ex)?;
+                while let Some((_, ex)) = ex_places.next_if(|&(p, _)| p == place) {
+                    put(&mut out, "", ex)?;
+                }
+            }
+        }
+        // Expansions after the last letter
+        for (_, ex) in ex_places {
+            put(&mut out, "", ex)?;
         }
         Some(out)
     }
@@ -1126,6 +1236,23 @@ impl Projector<'_> {
             current = self.tree.parent(node);
         }
         false
+    }
+
+    /// Whether `id` stands outside tokens with a word, numeral or punctuation
+    /// next to it on both sides (whitespace aside).
+    fn between_tokens(&self, id: NodeId) -> bool {
+        let token = |mut step: Option<NodeId>, back: bool| {
+            while let Some(node) = step {
+                match self.tree.kind(node) {
+                    NodeKind::Text(t) if t.trim().is_empty() => {}
+                    NodeKind::Element(_) => return matches!(self.local(node), "w" | "pc" | "num"),
+                    _ => return false,
+                }
+                step = if back { self.prev_sibling(node) } else { self.next_sibling(node) };
+            }
+            false
+        };
+        !self.in_token_or_construct(id) && token(self.prev_sibling(id), true) && token(self.next_sibling(id), false)
     }
 
     /// The children of `id`, each with [`node_to_dsl`](Self::node_to_dsl)
@@ -1291,6 +1418,18 @@ impl Projector<'_> {
                         out.push_str(&self.gap_dsl(c, supplied.as_deref()));
                     }
                     "lb" if self.is_hidden_break(c) => {}
+                    // Between words (in a heading): a line break of its own
+                    // (`~//18 kaup` would read as one word)
+                    "lb" if self.between_tokens(c) => {
+                        *lb = true;
+                        if !out.is_empty() && !out.ends_with(' ') {
+                            out.push(' ');
+                        }
+                        out.push_str("//");
+                        if let Some(n) = self.property(c, "n") {
+                            out.push_str(&crate::parser::syntax::break_number_dsl(&n, false));
+                        }
+                    }
                     "lb" => {
                         *lb = true;
                         out.push_str("~//");

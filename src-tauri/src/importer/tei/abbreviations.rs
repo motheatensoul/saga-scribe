@@ -45,7 +45,7 @@ fn expansions(dsl: &str) -> Vec<(std::ops::Range<usize>, String, String)> {
 /// The store of a document whose words are `segments`: each mark with the
 /// expansions it has, the most frequent first (alphabetically among equals).
 /// Marks seen fewer than [`AT_LEAST`] times with their commonest expansion,
-/// and expansions without a mark, are left out.
+/// expansions without a mark and marks without an expansion are left out.
 pub fn infer(segments: &[Segment]) -> Store {
     let mut counts: HashMap<String, HashMap<String, usize>> = HashMap::new();
     for segment in segments {
@@ -54,7 +54,9 @@ pub fn infer(segments: &[Segment]) -> Store {
             continue;
         }
         for (_, mark, expansion) in expansions(dsl_content) {
-            if !mark.trim().is_empty() {
+            // A mark without expansion (`{:bar:=}`, its expansion at
+            // another letter) says nothing about the mark's default
+            if !mark.trim().is_empty() && !expansion.trim().is_empty() {
                 *counts.entry(mark).or_default().entry(expansion).or_default() += 1;
             }
         }
@@ -120,6 +122,8 @@ mod tests {
         assert_eq!(store.get(":et:"), Some(&vec!["ok".to_string()]));
         // Once only: written out
         assert_eq!(store.get(":bar:"), None);
+        // A mark without its expansion (`{:rabar:=}`) isn't a default
+        assert_eq!(infer(&[word("k{=ono}n{:rabar:=}gr"), word("{:rabar:=}a")]).get(":rabar:"), None);
         shorten(&mut segments, &store);
         let dsl: Vec<&str> = segments
             .iter()

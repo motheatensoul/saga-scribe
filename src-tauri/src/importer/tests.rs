@@ -41,7 +41,37 @@ fn test_import_choice() {
 fn test_import_menota_am_ex_abbreviation() {
     let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>kn<am>¯</am>gr</me:facs><me:dipl>k<ex>ono</ex>ngr</me:dipl><me:norm>konungr</me:norm></choice></w></body>";
     let result = parse(xml).unwrap();
-    assert_eq!(result.dsl, ".abbr[kn¯gr]{konongr}");
+    // The mark and the expansion stand at different letters: each where its
+    // level has it (DSL rules 14), no longer `.abbr[kn¯gr]{konongr}`
+    assert_eq!(result.dsl, "k{=ono}n{¯=}gr");
+}
+
+#[test]
+fn test_import_mark_and_expansion_at_different_letters() {
+    // Holm perg 34 4to (MLL), line 2
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>kn<am>&bar;</am>g&slong;</me:facs><me:dipl>k<ex>ono</ex>ngs</me:dipl><me:norm>konungs</me:norm></choice></w></body>";
+    let result = parse(xml).unwrap();
+    assert_eq!(result.dsl, "k{=ono}n{:bar:=}g:slong:");
+    // It compiles to the word's levels as the file has them
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    let mut compiler = Compiler::new().with_config(config);
+    let out = compiler.compile(&result.dsl).unwrap();
+    assert!(out.contains("<me:facs>kn<am>&bar;</am>g&slong;</me:facs>"), "{out}");
+    assert!(out.contains("<me:dipl>k<ex>ono</ex>ng"), "{out}");
+    // Two expansions and a mark between them, one at the mark's letter
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>ab<am>&bar;</am>c</me:facs><me:dipl>a<ex>x</ex>b<ex>y</ex>c</me:dipl></choice></w></body>";
+    assert_eq!(parse(xml).unwrap().dsl, "a{=x}b{:bar:=y}c");
+    // A gap where the expansion would go: the whole word, as before
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs><gap quantity=\"1\" unit=\"chars\"/>l<am>&bar;</am></me:facs><me:dipl><gap quantity=\"1\" unit=\"chars\"/><ex>ca</ex>l</me:dipl></choice></w></body>";
+    assert!(parse(xml).unwrap().dsl.starts_with(".abbr["), "{}", parse(xml).unwrap().dsl);
+}
+
+#[test]
+fn test_import_line_break_between_words_of_a_heading() {
+    // Holm perg 34 4to (MLL), chapter 9: `~//18 kaup` read as one word
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><div><head><w><me:dipl>fyrst</me:dipl></w>\n<lb n=\"18\"/>\n<w><me:dipl>kaup</me:dipl></w></head></div></body>";
+    let result = parse(xml).unwrap();
+    assert!(result.dsl.contains(".head{fyrst //18 kaup}"), "{}", result.dsl);
 }
 
 #[test]

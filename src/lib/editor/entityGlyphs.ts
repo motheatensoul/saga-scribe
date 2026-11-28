@@ -74,9 +74,11 @@ function glyphsIn(state: EditorState, from: number, to: number): Glyph[] {
         to,
         enter(node) {
             if (node.name === "Expansion") {
-                // `{:kbar:=konun}`: the entities of the mark
+                // `{:kbar:=konun}`: the entities of the mark; `{:etslash:}`
+                // (the store's expansion) is all mark
                 const text = state.doc.sliceString(node.from, node.to);
-                const mark = text.slice(0, Math.max(text.indexOf("="), 0));
+                const equals = text.indexOf("=");
+                const mark = equals < 0 ? text : text.slice(0, equals);
                 for (const match of mark.matchAll(/:([\p{L}\p{N}_]+):/gu)) {
                     const glyph = known[match[1]];
                     const at = node.from + (match.index ?? 0);

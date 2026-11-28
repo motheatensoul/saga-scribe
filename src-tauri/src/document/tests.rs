@@ -1008,8 +1008,7 @@ fn corpus_zz_markup_survey() {
         let charter = path.to_string_lossy().contains("diploma");
         for id in tree.descendants(body) {
             let Some(element) = tree.element(id) else { continue };
-            let shown = super::profile::SHOWN.contains(&local(&element.name).as_str())
-                || (super::project::shown_around(&element.name) && !super::profile::in_token(&tree, id));
+            let shown = super::profile::shown(&tree, id);
             let mut keys = Vec::new();
             if !shown {
                 keys.push(("element".to_string(), element.name.clone()));

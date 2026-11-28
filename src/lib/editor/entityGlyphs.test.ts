@@ -5,7 +5,7 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { teiDsl } from "$lib/parser/highlighter";
 import { entityGlyphs, entityGlyphState, glyphAt, setEntityGlyphs } from "./entityGlyphs";
 
-const known = { thorn: "þ", kbar: "ꝁ" };
+const known = { thorn: "þ", kbar: "ꝁ", etslash: "" };
 let view: EditorView | undefined;
 
 function open(doc: string, cursor: number): EditorView {
@@ -47,6 +47,12 @@ describe("entities shown as characters", () => {
     it("shows the entities of an abbreviation mark", () => {
         const v = open("{:kbar:=konun}gs x", 18);
         expect(shown(v)).toEqual(["ꝁ"]);
+    });
+
+    it("shows the entity of a mark that takes the store's expansion", () => {
+        // `{:etslash:}` has no `=`: all of it is the mark
+        const v = open("{:etslash:} {:kbar:}gs x", 24);
+        expect(shown(v)).toEqual(["", "ꝁ"]);
     });
 
     it("finds the entity before or after a position", () => {
