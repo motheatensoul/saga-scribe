@@ -77,6 +77,7 @@
             desc: "Break number with letters or spaces",
         },
         { syntax: ".p", output: "</p><p>", desc: "New paragraph (standalone)" },
+        { syntax: ".head{Prologus}", output: "<head><w>Prologus</w></head>", desc: "Heading, around its words" },
         {
             syntax: "k{:bar:=onun}gs",
             output: "k<am>&bar;</am>gs / k<ex>onun</ex>gs",

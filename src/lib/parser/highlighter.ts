@@ -56,14 +56,11 @@ const parserWithMetadata = parser.configure({
       WordContinuationPageBreak: tags.separator,
       WordContinuationLineBreak: tags.separator,
 
-      // Heading
-      "Head/...": tags.keyword,
-
       // Abbreviation
       "Abbreviation/...": tags.keyword,
       BracketContent: tags.string,
       BraceContent: tags.string,
-      // Content of .head{}, .supplied{}, .norm{}
+      // Content of .supplied{}, .norm{}
       BlockContent: tags.string,
 
       // Supplied block

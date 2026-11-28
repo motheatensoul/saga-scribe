@@ -28,7 +28,6 @@ fn kind_name(kind: &SyntaxKind) -> &'static str {
         SyntaxKind::Deletion { .. } => "Deletion",
         SyntaxKind::Addition { .. } => "Addition",
         SyntaxKind::Note { .. } => "Note",
-        SyntaxKind::Head { .. } => "Head",
         SyntaxKind::Norm { .. } => "Norm",
         SyntaxKind::Unclear { .. } => "Unclear",
         SyntaxKind::Entity { .. } => "Entity",

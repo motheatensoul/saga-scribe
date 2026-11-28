@@ -26,7 +26,6 @@ fn uses_expansions(source: &str) -> bool {
             | syntax::SyntaxKind::SuppliedBlock { children, .. }
             | syntax::SyntaxKind::Deletion { children, .. }
             | syntax::SyntaxKind::Addition { children, .. }
-            | syntax::SyntaxKind::Head { children, .. }
             | syntax::SyntaxKind::Norm { children, .. }
             | syntax::SyntaxKind::Unclear { children, .. }
             | syntax::SyntaxKind::Numeral { children, .. }

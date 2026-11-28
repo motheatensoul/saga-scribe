@@ -233,7 +233,10 @@ fn known_decisions<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
 ///   `kn<am>&bar;</am>g&slong;`, dipl `k<ex>ono</ex>ngs`) has each where
 ///   its level has it, `k{=ono}n{:bar:=}g:slong:`, no longer a whole
 ///   `.abbr[facs]{dipl}`.
-pub const DSL_RULES: u32 = 14;
+/// - 15: a heading is markup around its words, `.head{…}` (`Structural`
+///   segments with `shown` set), so an edit in it is merged into its words
+///   instead of writing the whole heading anew.
+pub const DSL_RULES: u32 = 15;
 
 impl ImportedDocument {
     /// Drops the copies of the file's XML that words and punctuation hold

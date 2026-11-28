@@ -12,7 +12,6 @@ import {
     WordContinuationPageBreak,
     WordContinuationLineBreak,
     ParagraphBreak,
-    headKeyword,
     abbrKeyword,
     suppliedKeyword,
     normKeyword,
@@ -148,7 +147,7 @@ function topLevelEquals(peek: Peek, from: number, to: number): number {
 const hasTopLevelEquals = (peek: Peek, from: number, to: number) => topLevelEquals(peek, from, to) >= 0;
 
 /** Constructs written `.name{` that aren't markup (as the parser's `NOT_MARKUP`) */
-const NOT_MARKUP = new Set(["p", "supplied", "norm", "head", "abbr"]);
+const NOT_MARKUP = new Set(["p", "supplied", "norm", "abbr"]);
 const isAsciiAlpha = (code: number) => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 const isAsciiAlnum = (code: number) => isAsciiAlpha(code) || isDigit(code);
 
@@ -290,7 +289,6 @@ function scan(peek: Peek, offset: number): Found | Failed | null {
     }
     if (at(".supplied{")) return block(suppliedKeyword, 9);
     if (at(".norm{")) return block(normKeyword, 5);
-    if (at(".head{")) return block(headKeyword, 5);
     if (at(".abbr[")) {
         const abbrEnd = bracketed(peek, offset + 6, "]");
         const end = abbrEnd >= 0 && peek(abbrEnd) === 123 ? bracketed(peek, abbrEnd + 1, "}") : -1;

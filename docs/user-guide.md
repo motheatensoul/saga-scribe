@@ -144,6 +144,7 @@ shorthand. Some have short forms:
 &{abc}       Segment (<seg>)
 ${abc}       Surplus text (<surplus>)
 .c{S}        A character (<c>)
+.head{…}     A heading (<head>), around its words
 .s{…}        A sentence (<s>)
 .q{…}        Quotation (<q>); also .quote{…}
 .name{…}     A name (<name>); also .title{…}, .gloss{…}, .damage{…}, .subst{…}

@@ -308,7 +308,7 @@ struct Projector<'a> {
 /// (`.q{…}`), besides those with short forms (`markup_of`).
 const SHOWN_AROUND: &[&str] = &[
     "s", "q", "quote", "name", "surname", "addName", "roleName", "country", "region", "settlement", "geogName",
-    "title", "gloss", "damage", "sic", "orig", "reg", "me:expunged",
+    "title", "gloss", "damage", "sic", "orig", "reg", "me:expunged", "head",
 ];
 
 /// Whether the shorthand shows an element named `name` (with its prefix)
@@ -480,14 +480,6 @@ impl Projector<'_> {
                     "choice" => {
                         let segment = self.extract_choice(id);
                         self.push(segment, Some(id), self.element_span(id));
-                    }
-                    "head" => {
-                        let content = self.dsl_of(id, true);
-                        let trimmed = content.trim();
-                        if !trimmed.is_empty() {
-                            let dsl = format!(".head{{{}}}", trimmed);
-                            self.push_inline(id, &dsl);
-                        }
                     }
                     "gap" => {
                         let dsl = self.gap_dsl(id, None);

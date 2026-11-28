@@ -27,7 +27,6 @@ fn expansions(dsl: &str) -> Vec<(std::ops::Range<usize>, String, String)> {
                 | SyntaxKind::SuppliedBlock { children, .. }
                 | SyntaxKind::Deletion { children, .. }
                 | SyntaxKind::Addition { children, .. }
-                | SyntaxKind::Head { children, .. }
                 | SyntaxKind::Norm { children, .. }
                 | SyntaxKind::Unclear { children, .. }
                 | SyntaxKind::Numeral { children, .. }

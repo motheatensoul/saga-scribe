@@ -17,7 +17,6 @@ element {
   PageBreak |
   LineBreak |
   ParagraphBreak |
-  Head |
   Abbreviation |
   SuppliedBlock |
   NormBlock |
@@ -39,9 +38,6 @@ element {
   Text
 }
 
-// .head{heading text}
-Head { headKeyword BlockContent }
-
 // .abbr[abbreviated]{expansion}
 Abbreviation { abbrKeyword BracketContent BraceContent }
 
@@ -51,7 +47,7 @@ SuppliedBlock { suppliedKeyword BlockContent }
 // .norm{normalized-only content}
 NormBlock { normKeyword BlockContent }
 
-// .q{…}, *{…}*, &{…}, ${…}, .rdg[A]{…}; a pair: .corr{sic=corr}
+// .q{…}, .head{…}, *{…}*, &{…}, ${…}, .rdg[A]{…}; a pair: .corr{sic=corr}
 Markup { MarkupOpen element* (MarkupMiddle element*)? MarkupClose }
 
 @external tokens dslTokens from "./tokens" {
@@ -65,7 +61,6 @@ Markup { MarkupOpen element* (MarkupMiddle element*)? MarkupClose }
   LineBreak,
   // .p (standalone) starts a new paragraph
   ParagraphBreak,
-  headKeyword,
   abbrKeyword,
   suppliedKeyword,
   normKeyword,

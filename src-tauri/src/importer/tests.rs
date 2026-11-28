@@ -67,11 +67,19 @@ fn test_import_mark_and_expansion_at_different_letters() {
 }
 
 #[test]
-fn test_import_line_break_between_words_of_a_heading() {
-    // Holm perg 34 4to (MLL), chapter 9: `~//18 kaup` read as one word
-    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><div><head><w><me:dipl>fyrst</me:dipl></w>\n<lb n=\"18\"/>\n<w><me:dipl>kaup</me:dipl></w></head></div></body>";
+fn test_import_heading_is_markup_around_its_words() {
+    // Holm perg 34 4to (MLL), chapter 9: the heading's line break is one of
+    // its own (`~//18 kaup` read as one word), and its words are words
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><div><head><w lemma=\"fyrri\"><me:dipl>fyrst</me:dipl><me:norm>fyrst</me:norm></w>\n<lb n=\"18\"/>\n<w lemma=\"kaup\"><me:dipl>kaup</me:dipl><me:norm>kaup</me:norm></w> <w lemma=\"á\"><me:dipl>a</me:dipl><me:norm>á</me:norm></w></head></div></body>";
     let result = parse(xml).unwrap();
-    assert!(result.dsl.contains(".head{fyrst //18 kaup}"), "{}", result.dsl);
+    assert_eq!(result.dsl, ".head{fyrst\n//18  kaup a}");
+    // An edit of one word leaves the others as the file has them (it used
+    // to write the whole heading anew, without lemmas)
+    let (original, body) = imported_roundtrip(xml, |d| d.replace(" a}", " ax}")).unwrap();
+    assert!(body.contains(r#"<w lemma="fyrri"><me:dipl>fyrst</me:dipl><me:norm>fyrst</me:norm></w>"#), "{body}");
+    assert!(body.contains(r#"<w lemma="kaup"><me:dipl>kaup</me:dipl><me:norm>kaup</me:norm></w>"#), "{body}");
+    assert!(body.contains("<me:dipl>ax</me:dipl>"), "{body}");
+    assert_eq!(imported_roundtrip(xml, |d| d.to_string()).unwrap().1, original);
 }
 
 #[test]

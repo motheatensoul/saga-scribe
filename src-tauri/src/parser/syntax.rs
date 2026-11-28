@@ -64,8 +64,6 @@ pub enum SyntaxKind {
     Addition { content: Span, children: Vec<SyntaxNode> },
     /// `^{text}`
     Note { content: Span },
-    /// `.head{dsl}`
-    Head { content: Span, children: Vec<SyntaxNode> },
     /// `.norm{dsl}`
     Norm { content: Span, children: Vec<SyntaxNode> },
     /// `?{dsl}?`: an unclear reading, its content parsed into `children`
@@ -204,7 +202,6 @@ fn lower_node(node: &SyntaxNode, source: &str) -> Node {
             SyntaxKind::Deletion { content, .. } => Node::Deletion(text(content)),
             SyntaxKind::Addition { content, .. } => Node::Addition(text(content)),
             SyntaxKind::Note { content } => Node::Note(text(content)),
-            SyntaxKind::Head { content, .. } => Node::Head(text(content)),
             SyntaxKind::Norm { content, .. } => Node::Norm(text(content)),
             SyntaxKind::Unclear { content, .. } => Node::Unclear(text(content)),
             SyntaxKind::Entity { name } => Node::Entity(text(name)),
@@ -269,7 +266,7 @@ pub fn unescape(content: &str) -> std::borrow::Cow<'_, str> {
 pub const INSIDE_WORDS: &[&str] = &["hi", "c", "seg", "surplus", "damage", "subst"];
 
 /// Constructs written `.name{` that aren't markup (`.p` is standalone).
-const NOT_MARKUP: &[&str] = &["p", "supplied", "norm", "head", "abbr"];
+const NOT_MARKUP: &[&str] = &["p", "supplied", "norm", "abbr"];
 
 /// `.name` followed by `{` (or `[`): markup named `name`, and the length of
 /// `.name`. Names are letters and digits, with at most one prefix (`.me:expunged{`).
@@ -430,9 +427,6 @@ impl<'a> Parser<'a> {
                 } else if rest.starts_with(".norm{") {
                     flush_text!(start);
                     Some((6, self.block(start, 6, |content, children| SyntaxKind::Norm { content, children })))
-                } else if rest.starts_with(".head{") {
-                    flush_text!(start);
-                    Some((6, self.block(start, 6, |content, children| SyntaxKind::Head { content, children })))
                 } else if rest.starts_with(".abbr[") {
                     flush_text!(start);
                     self.pos += 6;
@@ -927,11 +921,13 @@ mod tests {
 
     #[test]
     fn test_block_content_is_parsed_into_children() {
+        // `.head{…}` is markup around its words (DSL rules 15)
         let source = ".head{//1 Upphaf :et: -{x}-}";
         let tree = parse(source);
-        let SyntaxKind::Head { content, children } = &tree.nodes[0].kind else {
-            panic!("expected a head");
+        let SyntaxKind::Markup { markup, around: true, content, children, .. } = &tree.nodes[0].kind else {
+            panic!("expected a head around words");
         };
+        assert_eq!(markup.name, "head");
         assert_eq!(&source[content.clone()], "//1 Upphaf :et: -{x}-");
         let child_texts: Vec<&str> = children.iter().map(|n| &source[n.span.clone()]).collect();
         assert_eq!(child_texts, vec!["//1", " Upphaf ", ":et:", " ", "-{x}-"]);

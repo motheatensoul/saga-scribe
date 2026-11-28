@@ -3,11 +3,11 @@ import {LRParser} from "@lezer/lr"
 import {dslTokens, markupContext} from "./tokens"
 export const parser = LRParser.deserialize({
   version: 14,
-  states: "$UQQOPOOO!wOPO'#CzO!|OPO'#C{O#ROPO'#C|O#WOPO'#C}O#]OPO'#DOOOOP'#DV'#DVOOOP'#DP'#DPQQOPOOOOOP,59f,59fO#gOPO,59gOOOP,59h,59hOOOP,59i,59iOOOP,59j,59jO#lOPO,59jO#sOPO,59jOOOP-E6}-E6}OOOP1G/R1G/ROOOP1G/U1G/UO#}OPO1G/UO#}OPO1G/UOOOP7+$p7+$pO$UOPO7+$pOOOP<<H[<<H[",
-  stateData: "$]~OPUOQUORUOSUOTUOUUOVUOZUO[UO]UO^UO_UO`UOaUObUOcUOdUOeTOhUOiUOjUOkUOlUOuPOvQOwROxSO~OWXO~OXYO~OWZO~OW[O~Of^Og]O~PQOYaO~OgbO~PQOfdOgbO~PQOgeO~PQOggO~PQO",
-  goto: "!szPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP{{{{{!VPPPPP!iaUOTW^_cdfQWOQ_TW`W_cfQc^RfdaVOTW^_cdf",
-  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent BracketContent BraceContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document Head Abbreviation SuppliedBlock NormBlock Markup",
-  maxTerm: 41,
+  states: "#xQQOPOOO!tOPO'#CzO!yOPO'#C{O#OOPO'#C|O#TOPO'#C}OOOP'#DT'#DTOOOP'#DO'#DOQQOPOOO#_OPO,59fOOOP,59g,59gOOOP,59h,59hOOOP,59i,59iO#dOPO,59iO#kOPO,59iOOOP-E6|-E6|OOOP1G/Q1G/QOOOP1G/T1G/TO#uOPO1G/TO#uOPO1G/TOOOP7+$o7+$oO#|OPO7+$oOOOP<<HZ<<HZ",
+  stateData: "$T~OPTOQTORTOSTOTTOUTOVTOZTO[TO]TO^TO_TO`TOaTObTOcTOdTOeSOhTOiTOjTOkTOlTOtPOuQOvRO~OXWO~OWXO~OWYO~Of[OgZO~PQOY_O~Og`O~PQOfbOg`O~PQOgcO~PQOgeO~PQO",
+  goto: "!qxPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPyyyy!TPPPP!gaTOSV[]abdQVOQ]SW^V]adQa[RdbaUOSV[]abd",
+  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent BracketContent BraceContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document Abbreviation SuppliedBlock NormBlock Markup",
+  maxTerm: 39,
   context: markupContext,
   skippedNodes: [0],
   repeatNodeCount: 1,

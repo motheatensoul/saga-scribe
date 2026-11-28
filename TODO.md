@@ -33,11 +33,6 @@ when it is done (and record it in CHANGELOG.md if users notice).
   Corpus gates: `scripts/fetch-menota-corpus.sh`, then
   `cd src-tauri; MENOTA_CORPUS=../tests/corpus/menota cargo test --release corpus_ -- --test-threads=1`
   (run them one at a time; together they can run out of memory).
-- **Editing a word in an imported heading writes the whole heading anew**: a `<head>` is
-  one segment (`.head{…}`), so an edit in it compiles all its words from the shorthand and
-  drops their lemmas, analyses, normalized forms and markup the shorthand doesn't show
-  (seen in Holm perg 34 4to, chapter 9, by `test_menota_file_guided_edits_reimport_as_edited`).
-  Headings' words should be merged like words in paragraphs.
 - **Text outside words in documents without `<w>`** is still split at punctuation by the
   shorthand (`Hello,` is one segment, two tokens); in documents with `<w>` such loose text
   is escaped like a word.
