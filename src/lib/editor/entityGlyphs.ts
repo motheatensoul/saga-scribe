@@ -163,14 +163,16 @@ function deleteEntity(before: boolean) {
     };
 }
 
-/** The characters' look: Junicode, sized to the monospace x-height, on a faint background. */
+/** The characters' look: Junicode at the text's size, on a faint background. */
 const glyphTheme = EditorView.baseTheme({
     ".cm-entity-glyph": {
         fontFamily: "Junicode, serif",
         fontWeight: "400",
         fontStyle: "normal",
-        // Junicode's x-height is small next to monospace fonts (about 0.53 of the size)
-        fontSizeAdjust: "0.53",
+        // The text's size: Junicode's ascenders and capitals are then about
+        // as tall as the monospace font's (scaling it to the monospace
+        // x-height made them a fifth taller)
+        fontSize: "1em",
         backgroundColor: "color-mix(in oklch, currentColor 10%, transparent)",
         borderRadius: "2px",
     },

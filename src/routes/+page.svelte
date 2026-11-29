@@ -85,6 +85,7 @@
         Undo,
         Redo,
         Search,
+        Ampersand,
     } from "@lucide/svelte";
 
     let editorComponent: Editor | null = $state<Editor | null>(null);
@@ -1172,7 +1173,7 @@
                                 <Redo class="size-3/4" aria-hidden="true" />
                             </button>
                             <button
-                                class="btn btn-ghost btn-xs xl:btn-sm text-xs xl:text-sm"
+                                class="btn btn-ghost btn-xs xl:btn-sm"
                                 class:btn-active={$settings.showEntityGlyphs}
                                 title="Show entities as characters"
                                 aria-label="Show entities as characters"
@@ -1180,7 +1181,7 @@
                                 onclick={() =>
                                     settings.update({ showEntityGlyphs: !$settings.showEntityGlyphs })}
                             >
-                                <span class="font-['Junicode']" aria-hidden="true">þ</span>
+                                <Ampersand class="size-3/4" aria-hidden="true" />
                             </button>
                             <div
                                 class="divider divider-horizontal mx-0 h-4 self-center"

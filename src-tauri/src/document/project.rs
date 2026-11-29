@@ -17,66 +17,73 @@ use crate::importer::tei::segments::{Segment, SourceSpans};
 use crate::importer::tei::source_map::SourceCursor;
 use std::collections::HashMap;
 
-/// How many letters a piece of shorthand has: an entity (`:rrot:`) or an
-/// escaped character (`\;`) is one, markup (`~//2`, braces) none.
-fn letters(dsl: &str) -> usize {
-    let mut count = 0;
-    let mut chars = dsl.chars().peekable();
-    while let Some(c) = chars.next() {
+/// The letters of a piece of shorthand, as the byte offset each ends at: an
+/// entity (`:rrot:`), an escaped character (`\;`), a gap or supplied text
+/// (`[...1]`, `<a>`, which an expansion can't go into) is one, markup
+/// (`~//2`, braces) none.
+fn letter_ends(dsl: &str) -> Vec<usize> {
+    let mut ends = Vec::new();
+    let mut chars = dsl.char_indices().peekable();
+    let end = |chars: &mut std::iter::Peekable<std::str::CharIndices>| chars.peek().map_or(dsl.len(), |&(i, _)| i);
+    while let Some((i, c)) = chars.next() {
         match c {
             '\\' => {
                 chars.next();
-                count += 1;
+                ends.push(end(&mut chars));
             }
             ':' => {
                 // An entity, if a name and a closing colon follow
-                let name: String = chars.clone().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                if !name.is_empty() && chars.clone().nth(name.chars().count()) == Some(':') {
-                    for _ in 0..=name.chars().count() {
-                        chars.next();
-                    }
-                }
-                count += 1;
-            }
-            c if c.is_alphabetic() || c.is_numeric() => count += 1,
-            _ => {}
-        }
-    }
-    count
-}
-
-/// `dsl` split after its first `n` letters (as [`letters`] counts them).
-fn split_letters(dsl: &str, n: usize) -> (&str, &str) {
-    if n == 0 {
-        return ("", dsl);
-    }
-    let mut count = 0;
-    let mut chars = dsl.char_indices().peekable();
-    while let Some((_, c)) = chars.next() {
-        match c {
-            '\\' => {
-                chars.next();
-                count += 1;
-            }
-            ':' => {
-                let rest = &dsl[chars.peek().map_or(dsl.len(), |&(i, _)| i)..];
+                let rest = &dsl[i + 1..];
                 let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
                 if !name.is_empty() && rest.chars().nth(name.chars().count()) == Some(':') {
                     for _ in 0..=name.chars().count() {
                         chars.next();
                     }
                 }
-                count += 1;
+                ends.push(end(&mut chars));
             }
-            c if c.is_alphabetic() || c.is_numeric() => count += 1,
+            '[' | '<' => {
+                let close = if c == '[' { ']' } else { '>' };
+                while let Some((_, c)) = chars.next() {
+                    match c {
+                        '\\' => {
+                            chars.next();
+                        }
+                        c if c == close => break,
+                        _ => {}
+                    }
+                }
+                ends.push(end(&mut chars));
+            }
+            c if c.is_alphabetic() || c.is_numeric() => ends.push(end(&mut chars)),
             _ => {}
         }
-        if count == n {
-            let end = chars.peek().map_or(dsl.len(), |&(i, _)| i);
-            return dsl.split_at(end);
-        }
     }
-    (dsl, "")
+    ends
+}
+
+/// How many letters a piece of shorthand has (see [`letter_ends`]).
+fn letters(dsl: &str) -> usize {
+    letter_ends(dsl).len()
+}
+
+/// `dsl` split after its first `n` letters (see [`letter_ends`]).
+fn split_letters(dsl: &str, n: usize) -> (&str, &str) {
+    match n.checked_sub(1).and_then(|i| letter_ends(dsl).get(i).copied()) {
+        _ if n == 0 => ("", dsl),
+        Some(end) => dsl.split_at(end),
+        None => (dsl, ""),
+    }
+}
+
+/// A whole abbreviated word, `<abbr>` and `<expan>` (or the facs and dipl
+/// text of one whose marks can't be placed): `{kgs=konungs}`, DSL rules 16.
+/// `.abbr[…]{…}` only where the braces can't hold it (markup or a space in
+/// the mark).
+fn abbreviation_dsl(abbr: &str, expan: &str) -> String {
+    let fits = !abbr.contains(['{', '}', '=', '[', ']', '<', '>', '~', '/']) && !abbr.contains(char::is_whitespace)
+        && !expan.contains(['{', '}', '[', ']', '<', '>', '~', '/']) && !expan.contains(char::is_whitespace);
+    if fits { format!("{{{abbr}={expan}}}") } else { format!(".abbr[{abbr}]{{{expan}}}") }
 }
 
 /// The markers around `<am>` and `<ex>` while a word's levels are read for
@@ -810,7 +817,7 @@ impl Projector<'_> {
         let word = |lb: &mut bool| match self.inline_abbreviations(id, lb) {
             Some(dsl) => dsl,
             None => match self.abbr_expansion(id, lb) {
-                Some((abbr, expan)) => format!(".abbr[{}]{{{}}}", abbr, expan),
+                Some((abbr, expan)) => abbreviation_dsl(&abbr, &expan),
                 None => self.levels_dsl(id, lb),
             },
         };
@@ -849,10 +856,10 @@ impl Projector<'_> {
         let mut lb = false;
         let inline = self.inline_abbreviations(id, &mut lb);
         let dsl_content = match self.choice_abbr(id) {
-            Some((abbr, expan)) => format!(".abbr[{}]{{{}}}", abbr, expan),
+            Some((abbr, expan)) => abbreviation_dsl(&abbr, &expan),
             None if inline.is_some() => inline.unwrap_or_default(),
             None => match self.abbr_expansion(id, &mut lb) {
-                Some((abbr, expan)) => format!(".abbr[{}]{{{}}}", abbr, expan),
+                Some((abbr, expan)) => abbreviation_dsl(&abbr, &expan),
                 None => {
                     let facs_text = self.level_text(id, "facs", &mut lb);
                     let dipl_text = self.level_text(id, "dipl", &mut lb);
@@ -988,6 +995,17 @@ impl Projector<'_> {
         if !facs.contains(MARKS) && !dipl.contains(MARKS) {
             return None;
         }
+        // With both levels, what is marked on facs is the mark and what is
+        // marked on dipl its expansion, whichever element the file used
+        // (`all<ex>&ercurl;</ex>` and `all<ex>er</ex>`; `<am>ok</am>` on dipl)
+        let (facs, dipl) = if dipl.is_empty() {
+            (facs, dipl)
+        } else {
+            let swap = |text: &str, from: [char; 2], to: [char; 2]| {
+                text.replace(from[0], &to[0].to_string()).replace(from[1], &to[1].to_string())
+            };
+            (swap(&facs, [MARKS[2], MARKS[3]], [MARKS[0], MARKS[1]]), swap(&dipl, [MARKS[0], MARKS[1]], [MARKS[2], MARKS[3]]))
+        };
         if dipl.is_empty() {
             // A single level: its `<am>` and `<ex>` in order, a mark and the
             // expansion right after it together
@@ -1028,6 +1046,10 @@ impl Projector<'_> {
         }
         let (texts, ams) = pieces(&facs, MARKS[0], MARKS[1])?;
         let (dipl_texts, exs) = pieces(&dipl, MARKS[2], MARKS[3])?;
+        // A mark the diplomatic level keeps as it is has no expansion
+        // (`xp<am>&bar;</am>o` on both)
+        let exs: Vec<String> =
+            exs.into_iter().enumerate().map(|(i, ex)| if ams.get(i) == Some(&ex) { String::new() } else { ex }).collect();
         if unfit(&ams, &exs) {
             return None;
         }
@@ -1076,20 +1098,69 @@ impl Projector<'_> {
         // without expansion `{:bar:=}` and an expansion without mark
         // `{=ono}`, together where they stand at the same letter
         // (`k{=ono}n{:bar:=}g:slong:`)
+        let put = |out: &mut String, mark: &str, ex: &str| -> Option<()> {
+            open(out)?;
+            out.push_str(&format!("{mark}={ex}}}"));
+            expansion_end.set(out.len());
+            Some(())
+        };
+        // Where they can't be placed letter for letter (the levels have other
+        // letters, a fused letter, a break): the facsimile text, each mark
+        // with the expansion of the same rank, the other expansions after
+        // the last letter (DSL rules 16; it was `.abbr[facs]{dipl}`)
+        let in_order = || -> Option<String> {
+            let mut out = String::new();
+            for (i, text) in texts.iter().enumerate() {
+                out.push_str(text);
+                if let Some(am) = ams.get(i) {
+                    put(&mut out, am, exs.get(i).map_or("", String::as_str))?;
+                }
+            }
+            for ex in exs.iter().skip(ams.len()) {
+                put(&mut out, "", ex)?;
+            }
+            Some(out)
+        };
         let fused = ams.iter().any(|am| {
             am.strip_prefix(':')
                 .and_then(|a| a.strip_suffix(':'))
                 .is_some_and(|name| !name.contains(':') && crate::entities::base_letter(name).is_some())
         });
-        // Only letters and entities: a gap (`[...1]`), supplied text or a break
-        // around which an expansion would land is left to `.abbr[…]{…}`
-        let plain = |t: &String| t.chars().all(|c| c.is_alphanumeric() || c == ':' || c == '_');
+        // Only letters, entities, escaped characters, spaces, gaps and
+        // supplied text (each of these one letter): around a break an
+        // expansion would land on the wrong side, so such a word is written
+        // with its marks in order
+        let plain = |t: &String| {
+            let mut chars = t.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => {
+                        chars.next();
+                    }
+                    '[' | '<' => {
+                        let close = if c == '[' { ']' } else { '>' };
+                        while let Some(c) = chars.next() {
+                            match c {
+                                '\\' => {
+                                    chars.next();
+                                }
+                                c if c == close => break,
+                                _ => {}
+                            }
+                        }
+                    }
+                    c if c.is_alphanumeric() || c == ':' || c == '_' || c == ' ' => {}
+                    _ => return false,
+                }
+            }
+            true
+        };
         let total: usize = texts.iter().map(|t| letters(t)).sum();
         if fused
             || !texts.iter().chain(&dipl_texts).all(plain)
             || total != dipl_texts.iter().map(|t| letters(t)).sum::<usize>()
         {
-            return None;
+            return in_order();
         }
         // The letter each expansion stands before
         let mut at = 0;
@@ -1100,12 +1171,6 @@ impl Projector<'_> {
         }
         let mut ex_places = ex_places.into_iter().peekable();
         let mut out = String::new();
-        let put = |out: &mut String, mark: &str, ex: &str| -> Option<()> {
-            open(out)?;
-            out.push_str(&format!("{mark}={ex}}}"));
-            expansion_end.set(out.len());
-            Some(())
-        };
         let mut place = 0;
         for (i, text) in texts.iter().enumerate() {
             let mut rest = text.as_str();
@@ -1257,6 +1322,12 @@ impl Projector<'_> {
                         self.push_text(child, content, out);
                     }
                 }
+                // An entity directly in it (`<pc>&middot;</pc>` in a level)
+                NodeKind::EntityRef(name) => {
+                    out.push(':');
+                    out.push_str(name);
+                    out.push(':');
+                }
                 _ => self.node_to_dsl(child, out, lb, allow_norm),
             }
         }
@@ -1291,8 +1362,11 @@ impl Projector<'_> {
                 }
                 NodeKind::Element(_) => match self.local(c) {
                     "choice" => self.choice_to_dsl(c, out, lb, allow_norm),
-                    name @ ("am" | "ex") if self.marking.get() => {
-                        let (open, close) = if name == "am" { (MARKS[0], MARKS[1]) } else { (MARKS[2], MARKS[3]) };
+                    // `<abbr>`/`<expan>` (`<choice><abbr>kgs</abbr><expan>…`)
+                    // as a mark and its expansion (DSL rules 16)
+                    name @ ("am" | "ex" | "abbr" | "expan") if self.marking.get() => {
+                        let (open, close) =
+                            if matches!(name, "am" | "abbr") { (MARKS[0], MARKS[1]) } else { (MARKS[2], MARKS[3]) };
                         out.push(open);
                         self.node_to_dsl(c, out, lb, allow_norm);
                         out.push(close);
@@ -1306,7 +1380,7 @@ impl Projector<'_> {
                             out.push_str(&dsl);
                         } else {
                             match self.abbr_expansion(c, lb) {
-                                Some((abbr, expan)) => out.push_str(&format!(".abbr[{}]{{{}}}", abbr, expan)),
+                                Some((abbr, expan)) => out.push_str(&abbreviation_dsl(&abbr, &expan)),
                                 None => self.word_levels_to_dsl(c, out, lb, allow_norm),
                             }
                         }
@@ -1436,6 +1510,12 @@ impl Projector<'_> {
                         let n = self.property(c, "n").unwrap_or_default();
                         out.push_str(&format!("~///c={{{}}}", n.replace('\\', "\\\\").replace('}', "\\}")));
                     }
+                    // In a word (rules 16): a change of hand, glued to its letters
+                    "handShift" if self.in_token_or_construct(c) => {
+                        let attributes = self.attributes(c);
+                        let hand = attributes.get(crate::importer::tei::segments::hand_attribute(&attributes)).map_or("", String::as_str);
+                        out.push_str(&format!(".hs{{{}}}", hand.replace('\\', "\\\\").replace('{', "\\{").replace('}', "\\}")));
+                    }
                     "space" if self.shows_inline(c) => {
                         self.wrote_inline.set(true);
                         out.push_str(&format!(".space[{}]", escape_brackets(&self.property(c, "quantity").unwrap_or_default())));
@@ -1517,11 +1597,11 @@ impl Projector<'_> {
             }
         }
         if found_abbr && found_expan {
-            out.push_str(&format!(".abbr[{}]{{{}}}", abbr, expan));
+            out.push_str(&abbreviation_dsl(&abbr, &expan));
             return;
         }
         if let Some((abbr, expan)) = self.abbr_expansion(id, lb) {
-            out.push_str(&format!(".abbr[{}]{{{}}}", abbr, expan));
+            out.push_str(&abbreviation_dsl(&abbr, &expan));
             return;
         }
         let facs_text = self.level_text(id, "facs", lb);

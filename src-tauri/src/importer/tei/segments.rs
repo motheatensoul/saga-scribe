@@ -236,7 +236,14 @@ fn known_decisions<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
 /// - 15: a heading is markup around its words, `.head{…}` (`Structural`
 ///   segments with `shown` set), so an edit in it is merged into its words
 ///   instead of writing the whole heading anew.
-pub const DSL_RULES: u32 = 15;
+/// - 16: a change of hand inside a word is `.hs{hand}` glued to its letters
+///   (`a.hs{h2}f`); an abbreviated word whose marks and expansions can't be
+///   placed letter for letter is the facsimile text with each mark and its
+///   expansion in order (`{mark=expansion}`, no longer `.abbr[facs]{dipl}`);
+///   spaces, punctuation, gaps and supplied text in such a word no longer
+///   make it whole, and an entity directly in `<pc>` or `<supplied>` inside
+///   a word is no longer dropped.
+pub const DSL_RULES: u32 = 16;
 
 impl ImportedDocument {
     /// Drops the copies of the file's XML that words and punctuation hold

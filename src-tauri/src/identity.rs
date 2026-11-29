@@ -442,7 +442,7 @@ pub fn node_to_dsl(node: &Node) -> String {
         Node::Literal(c) => format!("\\{}", c),
         Node::Numeral(content) => format!("#{}#", content),
         Node::ColumnBreak(n) => format!("///c={}", crate::parser::syntax::break_number_dsl(n, true)),
-        Node::HandShift(hand) => format!(".hs{{{}}}", hand),
+        Node::HandShift(hand) => format!(".hs{{{}}}", hand.replace('\\', "\\\\").replace('{', "\\{").replace('}', "\\}")),
         Node::Space(quantity) => format!(".space[{}]", quantity.as_deref().unwrap_or("")),
         Node::Inline { markup, content, second } => match second {
             Some(second) => format!("{}{content}={second}{}", markup.opener, markup.closer),

@@ -83,7 +83,7 @@ pub(crate) const SHOWN: &[&str] = &[
 
 /// Elements the shorthand also shows inside a word, numeral or punctuation
 /// (`*{A}*nnat`, `.c{S}`, `.corr{a=b}`, `.space[3]`, `~///c=B`).
-const SHOWN_INSIDE: &[&str] = &["hi", "c", "seg", "surplus", "damage", "sic", "corr", "orig", "reg", "space", "cb"];
+const SHOWN_INSIDE: &[&str] = &["hi", "c", "seg", "surplus", "damage", "sic", "corr", "orig", "reg", "space", "cb", "handShift"];
 
 /// Elements the shorthand also shows between tokens, besides the markup it
 /// shows around them (`project::shown_around`): `///c=B`, `.hs{…}`.
@@ -300,12 +300,12 @@ mod tests {
     #[test]
     fn markup_the_shorthand_doesnt_show() {
         // `<s>` around words is shown (`.s{…}`), and `<hi>` inside a word
-        // (`a*{b}*`), column breaks and changes of hand; `<l>` and `<handShift>`
-        // inside a word aren't
+        // (`a*{b}*`), column breaks and changes of hand, also inside a word
+        // (`e.hs{}f`); `<l>` isn't
         let p = profile_of(
             "<p><s><w>a<hi rend=\"red\">b</hi></w></s> <w>c<hi>d</hi></w> <cb n=\"B\"/><handShift new=\"#h1\"/> <l><w>e<handShift/>f<c>g</c></w></l></p>",
         );
-        assert_eq!(p.counts.hidden.into_iter().collect::<Vec<_>>(), vec![("handShift".to_string(), 1), ("l".to_string(), 1)]);
+        assert_eq!(p.counts.hidden.into_iter().collect::<Vec<_>>(), vec![("l".to_string(), 1)]);
     }
 
     #[test]

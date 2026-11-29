@@ -156,7 +156,7 @@
         },
         { syntax: ".rdg[AM70]{text}", output: '<rdg wit="AM70">text</rdg>', desc: "A witness's reading" },
         { syntax: ".space[3]", output: '<space quantity="3"/>', desc: "Space left in the manuscript" },
-        { syntax: ".hs{hand2}", output: '<handShift new="hand2"/>', desc: "Change of hand" },
+        { syntax: ".hs{hand2}", output: '<handShift new="hand2"/>', desc: "Change of hand (glued to letters: inside the word)" },
         { syntax: "///c=B", output: '<cb n="B"/>', desc: "Column break" },
         { syntax: ":thorn:", output: "&thorn;", desc: "Entity reference" },
         { syntax: "#.x.#", output: "<num>.x.</num>", desc: "Numeral" },

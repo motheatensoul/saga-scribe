@@ -34,7 +34,8 @@ fn test_import_pb() {
 fn test_import_choice() {
     let xml = "<body>word <choice><abbr>a</abbr><expan>abbr</expan></choice> end</body>";
     let result = parse(xml).unwrap();
-    assert_eq!(result.dsl, "word .abbr[a]{abbr} end");
+    // A whole-word abbreviation is `{abbr=expan}` (DSL rules 16)
+    assert_eq!(result.dsl, "word {a=abbr} end");
 }
 
 #[test]
@@ -61,10 +62,55 @@ fn test_import_mark_and_expansion_at_different_letters() {
     // Two expansions and a mark between them, one at the mark's letter
     let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>ab<am>&bar;</am>c</me:facs><me:dipl>a<ex>x</ex>b<ex>y</ex>c</me:dipl></choice></w></body>";
     assert_eq!(parse(xml).unwrap().dsl, "a{=x}b{:bar:=y}c");
-    // A gap where the expansion would go: the whole word, as before
+    // A gap is one letter: the expansion goes after it, not into it
     let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs><gap quantity=\"1\" unit=\"chars\"/>l<am>&bar;</am></me:facs><me:dipl><gap quantity=\"1\" unit=\"chars\"/><ex>ca</ex>l</me:dipl></choice></w></body>";
-    assert!(parse(xml).unwrap().dsl.starts_with(".abbr["), "{}", parse(xml).unwrap().dsl);
+    assert_eq!(parse(xml).unwrap().dsl, "[...1]{=ca}l{:bar:=}");
+    // Spaces in the word (line 23)
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>kn<am>&bar;</am>ga rettar b&ocurl;ter</me:facs><me:dipl>k<ex>ono</ex>nga rettar bøter</me:dipl><me:norm>konungaréttarbótr</me:norm></choice></w></body>";
+    assert_eq!(parse(xml).unwrap().dsl, "k{=ono}n{:bar:=}ga~rettar~b:ocurl:ter");
 }
+
+#[test]
+fn test_import_abbreviation_with_punctuation_in_the_word() {
+    // Holm perg 34 4to (MLL), line 11: the `<pc>` in each level was dropped
+    // on facs (an entity directly in it), so the word was `.abbr[þ¯]{þat.}`
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>þ<am>&bar;</am><pc>&middot;</pc></me:facs><me:dipl>þ<ex>at</ex><pc>.</pc></me:dipl><me:norm>þat</me:norm></choice></w></body>";
+    assert_eq!(parse(xml).unwrap().dsl, "þ{:bar:=at}:middot:");
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>&inodot; &fins;<am>&rabar;</am><pc>&middot;</pc></me:facs><me:dipl>i f<ex>ra</ex><pc>.</pc></me:dipl><me:norm>í frá</me:norm></choice></w></body>";
+    assert_eq!(parse(xml).unwrap().dsl, ":inodot:~:fins:{:rabar:=ra}:middot:");
+    assert_eq!(imported_roundtrip(xml, |d| d.to_string()).unwrap().0, imported_roundtrip(xml, |d| d.to_string()).unwrap().1);
+}
+
+#[test]
+fn test_import_marks_that_cant_be_placed_are_written_in_order() {
+    // Other letters on the levels besides the marks: the facsimile text,
+    // each mark with its expansion (no longer `.abbr[facs]{dipl}`)
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs>ab<am>&bar;</am></me:facs><me:dipl>xyz<ex>en</ex></me:dipl></choice></w></body>";
+    let dsl = parse(xml).unwrap().dsl;
+    assert_eq!(dsl, "ab{:bar:=en}");
+    assert!(!dsl.contains(".abbr["));
+}
+
+#[test]
+fn test_import_change_of_hand_inside_a_word() {
+    // `<handShift/>` in each level of a word: `.hs{h2}` glued to its letters,
+    // one word, and the file as it was when unedited
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w lemma=\"af\"><choice><me:facs>a<handShift new=\"#h2\"/>f</me:facs><me:dipl>a<handShift new=\"#h2\"/>f</me:dipl><me:norm>af<handShift new=\"#h2\"/></me:norm></choice></w> <w><choice><me:facs>ok</me:facs><me:dipl>ok</me:dipl><me:norm>ok</me:norm></choice></w></body>";
+    let result = parse(xml).unwrap();
+    assert_eq!(result.dsl, "a.hs{#h2}f ok");
+    let (original, body) = imported_roundtrip(xml, |d| d.to_string()).unwrap();
+    assert_eq!(body, original);
+    // An edit of the word keeps its change of hand in every level
+    let (_, body) = imported_roundtrip(xml, |d| d.replace("a.hs{#h2}f", "a.hs{#h2}ff")).unwrap();
+    assert!(body.contains(r##"<me:facs>a<handShift new="#h2"/>ff</me:facs>"##), "{body}");
+    assert!(body.contains(r##"<me:dipl>a<handShift new="#h2"/>ff</me:dipl>"##), "{body}");
+    assert!(body.contains(r#"lemma="af""#), "{body}");
+    // At a word's start, glued to the letters after it
+    let xml = "<body xmlns:me=\"http://www.menota.org/ns/1.0\"><w><choice><me:facs><handShift new=\"#h2\"/>af</me:facs><me:dipl><handShift new=\"#h2\"/>af</me:dipl><me:norm>af</me:norm></choice></w></body>";
+    assert_eq!(parse(xml).unwrap().dsl, ".hs{#h2}af");
+    assert_eq!(crate::importer::tei::patching::dsl_tokens(".hs{#h2}af ok").unwrap().len(), 2);
+}
+
 
 #[test]
 fn test_import_heading_is_markup_around_its_words() {
@@ -257,8 +303,7 @@ fn test_roundtrip_abbreviation() {
     let wrapped = wrap_body(&xml);
     let result = parse(&wrapped).unwrap();
     
-    assert!(result.dsl.contains(".abbr["), "Should preserve abbreviation syntax");
-    assert!(result.dsl.contains("]{"), "Should preserve abbreviation expansion");
+    assert!(result.dsl.contains("{þ=þat}"), "Should preserve the abbreviation: {}", result.dsl);
 }
 
 #[test]
@@ -373,7 +418,7 @@ fn test_roundtrip_complex_document() {
     // Check key features are preserved
     assert!(result.dsl.contains("///1r"), "Should preserve page break 1r");
     assert!(result.dsl.contains("///1v"), "Should preserve page break 1v");
-    assert!(result.dsl.contains(".abbr["), "Should preserve abbreviation");
+    assert!(result.dsl.contains("=") && result.dsl.contains('{'), "Should preserve abbreviation");
     assert!(result.dsl.contains("<supplied>"), "Should preserve supplied");
     assert!(result.dsl.contains("-{deletion}-"), "Should preserve deletion");
     assert!(result.dsl.contains("+{addition}+"), "Should preserve addition");
@@ -638,8 +683,8 @@ fn test_import_am_ex_markers() {
     </body>"#;
     let result = parse(xml).unwrap();
 
-    // Should produce .abbr[þ̃]{þat} preserving the combining character
-    assert_eq!(result.dsl.trim(), ".abbr[þ̃]{þat}");
+    // Should produce {þ̃=þat} preserving the combining character
+    assert_eq!(result.dsl.trim(), "{þ̃=þat}");
 }
 
 fn normalize_xml(xml: &str) -> String {
@@ -919,7 +964,12 @@ fn test_compile_import_idempotent_with_markup() {
     // Import → DSL
     let dsl1 = parse(original_xml).unwrap().dsl;
     
-    // DSL → XML → DSL
+    // DSL → XML → DSL, abbreviations as the file encodes them
+    // (`<choice><abbr>`, as its profile says; `{a=abbr}`, DSL rules 16)
+    let compile_dsl = |dsl: &str| {
+        let config = CompilerConfig { word_wrap: false, auto_line_numbers: false, multi_level: false, wrap_pages: false, levels: None };
+        Compiler::new().with_config(config).with_choice_abbreviations(true).compile(dsl).expect("Compilation should succeed")
+    };
     let xml1 = compile_dsl(&dsl1);
     let dsl2 = parse(&wrap_body(&xml1)).unwrap().dsl;
     
@@ -1483,9 +1533,10 @@ fn test_dsl_compiled_and_reimported_reads_the_same() {
         let ns = r#"xmlns="http://www.tei-c.org/ns/1.0" xmlns:me="http://www.menota.org/ns/1.0""#;
         let reread = parse(&format!("<TEI {ns}><text><body>{xml}</body></text></TEI>")).unwrap().dsl;
         let tokens = crate::importer::tei::patching::dsl_tokens;
+        // `.abbr[…]{…}` is read back as a mark and its expansion (DSL rules 16)
         assert_eq!(
             tokens(&reread).unwrap(),
-            tokens(dsl).unwrap(),
+            tokens(&dsl.replace(".abbr[k:bar:]{konungr}", "{k:bar:=konungr}")).unwrap(),
             "multi_level={multi_level}\nXML: {xml}\nDSL: {reread}"
         );
     }
@@ -2046,10 +2097,11 @@ fn test_abbreviations_are_read_where_they_stand() {
         dsl(r#"<w><choice><me:facs>ꝼ<am>&bar;</am>r</me:facs><me:dipl>f<ex>yri</ex>r</me:dipl><me:norm>fyrir</me:norm></choice></w>"#),
         ".p ꝼ{:bar:=yri}r"
     );
-    // Marks and expansions that don't pair up: the whole word
+    // Marks and expansions that don't pair up: the facsimile text, the
+    // marks in order (it was `.abbr[ꝼ:bar:r]{fyrir}`, DSL rules 16)
     assert_eq!(
         dsl(r#"<w><choice><me:facs>ꝼ<am>&bar;</am>r</me:facs><me:dipl>fyrir</me:dipl><me:norm>fyrir</me:norm></choice></w>"#),
-        ".p .abbr[ꝼ:bar:r]{fyrir}"
+        ".p ꝼ{:bar:=}r"
     );
 }
 

@@ -104,8 +104,11 @@ when it is done (and record it in CHANGELOG.md if users notice).
     MUFI's character list (`static/characters/mufi-export.json`, `entities::base_letter`);
     `{=n}` has no mark; `.abbr[…]{…}` still parses. Left:
     - (done 2026-11-22: the importer writes `<am>`/`<ex>` as `{…=…}` in the facsimile
-      text, DSL rules 7 and 9) words whose marks and expansions don't pair up letter for
-      letter (facs `kn¯gr`, dipl `k<ex>ono</ex>ngr`) are still `.abbr[facs]{dipl}`;
+      text, DSL rules 7 and 9; 2026-11-29, DSL rules 16: words whose marks and expansions
+      don't pair up letter for letter, with punctuation, spaces or gaps, `<abbr>`/`<expan>`
+      or swapped `<am>`/`<ex>` are `{…=…}` too, 489 `.abbr` in the corpus down to 5)
+      left: a mark with markup inside it (`<am><unclear>&asup;</unclear></am>`, `<am><add>`,
+      5 words in the corpus) is still `.abbr[facs]{dipl}`, since a mark can't hold braces;
     - (done 2026-11-22: the store, `{mark}`, import filling it and writing short forms,
       DSL rules 8; the **Abbreviations** dialog, 2026-11-22) JSON export/import of a store
       for reuse;
@@ -126,7 +129,8 @@ when it is done (and record it in CHANGELOG.md if users notice).
       to the tree, `apply.rs`; older projects get it in their shorthand, `rewrite_unedited`)
       moving where kept markup ends and adding, renaming and removing pairs work too
       (2026-11-27; `<cb>` and `<handShift>` are shown
-      since DSL rules 11, 2026-11-27; `<cb>` inside a word isn't). Corpus survey
+      since DSL rules 11, 2026-11-27; `<cb>` inside a word since 11, `<handShift>` inside
+      a word since 16, 2026-11-29). Corpus survey
       of where each sits (2026-11-22): around tokens `<s>` 8,419, `<seg>` 8,446, `<q>`
       5,592, `<name>` 4,981, `<rdg>` 4,505, `<persName>` 754, `<hi>` 3,201, `<surplus>`
       319; inside a word's levels `<c>` 9,180, `<hi>` 7,408, `<sic>`/`<corr>` 1,462/1,196

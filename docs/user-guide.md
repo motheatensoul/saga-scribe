@@ -155,7 +155,8 @@ ${abc}       Surplus text (<surplus>)
 .trans{a b=b a}    Transposed words and their order (<choice><orig>…</orig><reg>…</reg></choice>)
 .rdg[AM70]{…}      A witness's reading (<rdg wit="AM70">)
 .space[3]    Space left by the scribe (<space quantity="3"/>)
-.hs{hand2}   Change of hand (<handShift new="hand2"/>)
+.hs{hand2}   Change of hand (<handShift new="hand2"/>); between words with spaces
+             around it, inside a word glued to its letters (a.hs{hand2}f)
 ```
 
 Where the markup stands on its own between words, it goes around the words it holds,
@@ -220,9 +221,10 @@ The older form `.abbr[kgs]{konungs}`, for a whole word, still works and is encod
 `<am>` and `<ex>` are written as `{mark=expansion}` where they stand in the word, in the
 word's facsimile text; where the diplomatic level has other letterforms (`ꝼ` and `f`), it
 keeps them. Where a mark and its expansion stand at different letters (`kn¯gs` and
-`k<ex>ono</ex>ngs`), each is written where its level has it (`k{=ono}n{:bar:=}gs`). Only
-a word whose levels have different letters besides them is written whole, as
-`.abbr[facsimile]{diplomatic}`.
+`k<ex>ono</ex>ngs`), each is written where its level has it (`k{=ono}n{:bar:=}gs`). A
+word whose levels have different letters besides them is written as its facsimile text,
+each mark with its expansion (the file keeps the diplomatic level as it is until the word
+is edited).
 
 ### Word division
 
@@ -363,7 +365,7 @@ characters, displayed in the Junicode font.
 
 ### Entities shown as characters
 
-With **Show entities as characters** (**þ** in the editor header) switched on, the editor
+With **Show entities as characters** (**&** in the editor header) switched on, the editor
 shows each known entity as its character, in Junicode on a faint background, so that `:thorn:`
 reads as þ. Where the cursor touches or enters one, its `:name:` is shown again for editing.
 **Backspace** and **Delete** next to a character shown this way delete the whole entity.

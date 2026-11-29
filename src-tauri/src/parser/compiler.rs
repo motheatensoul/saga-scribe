@@ -1004,7 +1004,9 @@ impl<'a> Compiler<'a> {
             Node::CompoundJoin => " ".to_string(), // Space in facsimile
             Node::Space(_) => self.space_xml(node),
             Node::Inline { .. } => self.inline_level(node, Self::nodes_to_facs),
-            Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) => self.word_break_tag(node).unwrap_or_default(),
+            Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) | Node::HandShift(_) => {
+                self.word_break_tag(node).unwrap_or_default()
+            }
             _ => String::new(),
         }
     }
@@ -1093,7 +1095,9 @@ impl<'a> Compiler<'a> {
             Node::CompoundJoin => " ".to_string(), // Space in diplomatic
             Node::Space(_) => self.space_xml(node),
             Node::Inline { .. } => self.inline_level(node, Self::nodes_to_diplomatic),
-            Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) => self.word_break_tag(node).unwrap_or_default(),
+            Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) | Node::HandShift(_) => {
+                self.word_break_tag(node).unwrap_or_default()
+            }
             _ => String::new(),
         }
     }
@@ -1135,7 +1139,7 @@ impl<'a> Compiler<'a> {
             .collect()
     }
 
-    /// The tag for a line or page break inside a word: no trailing newline (it
+    /// The tag for a line, page or column break or a change of hand inside a word: no trailing newline (it
     /// would become part of the word's text) and no paragraph wrapping.
     fn word_break_tag(&self, node: &Node) -> Option<String> {
         match node {
@@ -1143,6 +1147,9 @@ impl<'a> Compiler<'a> {
             Node::LineBreak(None) => Some("<lb/>".to_string()),
             Node::PageBreak(n) => Some(format!("<pb n=\"{}\"/>", self.escape_xml(n))),
             Node::ColumnBreak(n) => Some(format!("<cb n=\"{}\"/>", self.escape_xml(n))),
+            // A change of hand inside a word (`a.hs{h2}f`)
+            Node::HandShift(hand) if hand.is_empty() => Some("<handShift/>".to_string()),
+            Node::HandShift(hand) => Some(format!("<handShift new=\"{}\"/>", self.escape_xml(hand))),
             _ => None,
         }
     }

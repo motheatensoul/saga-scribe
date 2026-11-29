@@ -148,9 +148,38 @@ impl WordTokenizer {
         // Punctuation was the last thing emitted, with nothing after it yet
         let mut glued_punctuation = false;
 
-        for (node, span) in nodes {
+        // A change of hand right before the next letters (`.hs{h2}f`, no
+        // space between them: whitespace is text of its own): it starts the
+        // word they are in. Not by source ranges, which `tokenize` doesn't have
+        let glued_right: Vec<bool> = nodes
+            .iter()
+            .zip(nodes.iter().skip(1).map(Some).chain(std::iter::once(None)))
+            .map(|((node, _), next)| {
+                matches!(node, Node::HandShift(_))
+                    && next.is_some_and(|(next, _)| match next {
+                        Node::Text(t) => t.starts_with(|c: char| !c.is_whitespace()),
+                        Node::Entity(_)
+                        | Node::Literal(_)
+                        | Node::Expansion { .. }
+                        | Node::StoredExpansion { .. }
+                        | Node::Inline { .. }
+                        | Node::Supplied(_)
+                        | Node::Gap { .. } => true,
+                        _ => false,
+                    })
+            })
+            .collect();
+        for (i, (node, span)) in nodes.into_iter().enumerate() {
             let after_punctuation = std::mem::take(&mut glued_punctuation);
             match &node {
+                // A change of hand inside a word (`a.hs{h2}f`, DSL rules 16):
+                // glued to its letters, it is part of the word
+                Node::HandShift(_) if state == State::InWord || glued_right[i] => {
+                    out.add(node, span);
+                    state = State::InWord;
+                    continuation_active = false;
+                }
+
                 // Word boundary marker always splits
                 Node::WordBoundary => {
                     out.end_word();
