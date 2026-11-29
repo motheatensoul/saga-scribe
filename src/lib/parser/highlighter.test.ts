@@ -20,8 +20,9 @@ describe("highlighting", () => {
             "///1r: cmt-processing",
             "//2: cmt-processing",
             ".p: cmt-processing",
-            ".head: cmt-keyword",
-            "{H}: cmt-keyword cmt-string",
+            // Markup around its words, its content shorthand
+            ".head{: cmt-keyword",
+            "}: cmt-keyword",
             ".abbr: cmt-keyword",
             "[k]: cmt-keyword cmt-string",
             "{konungr}: cmt-keyword cmt-string",
