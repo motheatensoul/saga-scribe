@@ -123,6 +123,11 @@
             output: "<supplied>text</supplied>",
             desc: "Supplied text (may contain shorthand)",
         },
+        {
+            syntax: "<tveir menn>",
+            output: "<supplied><w>tveir</w> <w>menn</w></supplied>",
+            desc: "Supplied text over several words (a space in it; one word: < ok>)",
+        },
         { syntax: "-{text}-", output: "<del>text</del>", desc: "Deletion (may contain shorthand)" },
         { syntax: "+{text}+", output: "<add>text</add>", desc: "Addition (may contain shorthand)" },
         {

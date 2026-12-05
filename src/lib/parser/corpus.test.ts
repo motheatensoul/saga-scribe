@@ -16,7 +16,6 @@ const NAMES: Record<string, string> = {
     LineBreak: "LineBreak",
     PageBreak: "PageBreak",
     ParagraphBreak: "ParagraphBreak",
-    SuppliedBlock: "SuppliedBlock",
     NormBlock: "Norm",
     Gap: "Gap",
     Supplied: "Supplied",

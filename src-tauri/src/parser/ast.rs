@@ -38,8 +38,6 @@ pub enum Node {
     },
     /// Supplied text (standalone): <text>
     Supplied(String),
-    /// Supplied block wrapper: .supplied{text}
-    SuppliedBlock(String),
     /// Deletion: -{text}-
     Deletion(String),
     /// Addition: +{text}+

@@ -23,7 +23,6 @@ fn kind_name(kind: &SyntaxKind) -> &'static str {
         SyntaxKind::Expansion { .. } => "Expansion",
         SyntaxKind::Gap { .. } => "Gap",
         SyntaxKind::Supplied { .. } => "Supplied",
-        SyntaxKind::SuppliedBlock { .. } => "SuppliedBlock",
         SyntaxKind::Deletion { .. } => "Deletion",
         SyntaxKind::Addition { .. } => "Addition",
         SyntaxKind::Note { .. } => "Note",
@@ -39,6 +38,8 @@ fn kind_name(kind: &SyntaxKind) -> &'static str {
         SyntaxKind::ColumnBreak { .. } => "ColumnBreak",
         SyntaxKind::HandShift { .. } => "HandShift",
         SyntaxKind::Space { .. } => "Space",
+        // Supplied text around words, which the editor reads as supplied text
+        SyntaxKind::Markup { markup, .. } if markup.opener == "<" => "Supplied",
         SyntaxKind::Markup { .. } => "Markup",
     }
 }

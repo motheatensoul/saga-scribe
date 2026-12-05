@@ -316,7 +316,8 @@ fn write_segments(segments: &[Segment], mut places: Option<&mut Vec<(usize, std:
             // Markup around tokens: set apart from the token
             // before its start and after its end, so it isn't inside a word
             Segment::Structural { shown: Some(shown), .. } => {
-                if shown.ends_with('{') {
+                // Supplied text around words starts `<` (`< ` for one word)
+                if shown.ends_with('{') || shown.starts_with('<') {
                     if last_was_linebreak {
                         dsl.push('\n');
                     } else if !dsl.is_empty() && !dsl.ends_with(|c: char| c.is_whitespace() || c == '{' || c == '=') {

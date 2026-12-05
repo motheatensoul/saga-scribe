@@ -56,11 +56,8 @@ const parserWithMetadata = parser.configure({
       WordContinuationPageBreak: tags.separator,
       WordContinuationLineBreak: tags.separator,
 
-      // Content of .supplied{}, .norm{}
+      // Content of .norm{}
       BlockContent: tags.string,
-
-      // Supplied block
-      "SuppliedBlock/...": tags.inserted,
 
       // Normalized-only
       "NormBlock/...": tags.keyword,

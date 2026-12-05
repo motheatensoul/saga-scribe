@@ -331,7 +331,7 @@ const SHOWN_AROUND: &[&str] = &[
 /// and no paragraph).
 pub(crate) fn shown_around(name: &str) -> bool {
     SHOWN_AROUND.contains(&name)
-        || matches!(name, "hi" | "seg" | "surplus" | "persName" | "forename" | "placeName" | "rdg" | "corr")
+        || matches!(name, "hi" | "seg" | "surplus" | "persName" | "forename" | "placeName" | "rdg" | "corr" | "supplied")
 }
 
 /// How the shorthand shows an element around tokens.
@@ -343,6 +343,16 @@ enum Shown {
 }
 
 /// Text in `[…]` with `]` and `\` escaped.
+/// Supplied text around words (`dsl`, its content): `<…>` with whitespace
+/// in it, which a single word gets before it (`< ok>`).
+fn supplied_around_dsl(dsl: &str) -> String {
+    if dsl.contains(char::is_whitespace) {
+        format!("<{dsl}>")
+    } else {
+        format!("< {dsl}>")
+    }
+}
+
 fn escape_brackets(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -499,6 +509,12 @@ impl Projector<'_> {
                         let dsl = self.gap_dsl(id, None);
                         self.push_inline(id, &dsl);
                     }
+                    // Around tokens: `<ok maþr>`, `< ok>`, its words segments of their own
+                    "supplied" if self.has_element_children(id) && self.markup_of(id).is_some() => {
+                        let spaced = self.tree.children(id).iter().any(|&c| matches!(self.tree.kind(c), NodeKind::Text(t) if t.contains(char::is_whitespace)));
+                        let open = if spaced { "<" } else { "< " };
+                        self.emit_tags(id, Some(open.to_string()), Some(">".to_string()));
+                    }
                     "supplied" => {
                         let mut content = String::new();
                         let mut lb = false;
@@ -508,7 +524,7 @@ impl Projector<'_> {
                             if trimmed.is_empty() {
                                 self.emit_structural(id);
                             } else {
-                                let dsl = format!(".supplied{{{}}}", trimmed);
+                                let dsl = supplied_around_dsl(trimmed);
                                 self.push_inline(id, &dsl);
                             }
                         } else {
@@ -743,6 +759,7 @@ impl Projector<'_> {
         }
         let (open, close) = match local {
             "hi" => ("*{".to_string(), "}*"),
+            "supplied" => ("<".to_string(), ">"),
             "seg" => ("&{".to_string(), "}"),
             "surplus" => ("${".to_string(), "}"),
             "persName" => (".psname{".to_string(), "}"),
@@ -1464,10 +1481,9 @@ impl Projector<'_> {
                         }
                         let trimmed = inner.trim();
                         if !trimmed.is_empty() {
-                            // In a word, supplied text with markup is `<…>`
-                            // too (`.supplied{…}` would end the word)
+                            // Around words, it has whitespace in it
                             if has_children && !self.in_token_or_construct(c) {
-                                out.push_str(&format!(".supplied{{{}}}", trimmed));
+                                out.push_str(&supplied_around_dsl(trimmed));
                             } else {
                                 out.push('<');
                                 out.push_str(trimmed);

@@ -160,7 +160,7 @@ fn test_import_norm_only_punctuation() {
 fn test_import_supplied_block() {
     let xml = "<body><supplied><p>Missing text</p></supplied></body>";
     let result = parse(xml).unwrap();
-    assert!(result.dsl.contains(".supplied{Missing text}"));
+    assert!(result.dsl.contains("<Missing text>"), "{}", result.dsl);
 }
 
 #[test]
@@ -2264,3 +2264,22 @@ fn markup_inside_a_word_is_on_facs_and_dipl_where_the_file_has_none() {
     let xml = Compiler::new().with_config(config).compile("*{o}*k").unwrap();
     assert!(xml.contains("<me:dipl><hi>o</hi>k</me:dipl>"), "{xml}");
 }
+
+#[test]
+fn supplied_text_around_words_is_written_in_angle_brackets() {
+    let xml = r#"<TEI><text><body><p><w>ok</w> <supplied resp="ed"><w>tveir</w> <w>menn</w></supplied> <supplied><w>einn</w></supplied> <w>kom</w></p></body></text></TEI>"#;
+    let import = parse(xml).unwrap();
+    assert_eq!(import.dsl, ".p ok <tveir menn> < einn> kom");
+    // Edited inside, the element and its attribute stay
+    let (original, body) = imported_roundtrip(xml, |d| d.replace("menn", "mennir")).unwrap();
+    assert_eq!(body, original.replace("<w>menn</w>", "<w>mennir</w>"));
+    // Typed around words, it wraps them; taken out, its words stay
+    let (_, body) = imported_roundtrip(xml, |d| d.replace("ok <", "<ok <").replace("kom", "kom>")).unwrap();
+    assert!(body.starts_with("<body><p><supplied><w>ok</w> <supplied resp=\"ed\">"), "{body}");
+    assert!(body.contains("<w>kom</w></supplied>"), "{body}");
+    // (with the editor's guidance: compared whole, one `<` is like another)
+    let mut session = Session::open(xml);
+    let body = session.compile(".p ok tveir menn < einn> kom", false).unwrap();
+    assert!(body.contains("<w>ok</w> <w>tveir</w> <w>menn</w> <supplied><w>einn</w>"), "{body}");
+}
+

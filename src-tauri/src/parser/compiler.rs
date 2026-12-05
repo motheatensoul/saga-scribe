@@ -451,10 +451,6 @@ impl<'a> Compiler<'a> {
                 }
             }
             Node::Supplied(text) => format!("<supplied>{}</supplied>", self.inline_xml(text)),
-            Node::SuppliedBlock(text) => {
-                let content = self.compile_fragment_from_dsl(text);
-                format!("<supplied>{}</supplied>", content)
-            }
             Node::Deletion(text) => format!("<del>{}</del>", self.inline_xml(text)),
             Node::Addition(text) => format!("<add>{}</add>", self.inline_xml(text)),
             Node::Note(text) => format!("<note>{}</note>", self.escape_xml(&unescape(text))),
@@ -1030,7 +1026,7 @@ impl<'a> Compiler<'a> {
             }
             // Supplied text isn't in the manuscript; the breaks in it are
             Node::Supplied(text) => self.word_breaks_xml(&inline_nodes(text)),
-            Node::SuppliedBlock(_) | Node::Norm(_) => String::new(),
+            Node::Norm(_) => String::new(),
             Node::Deletion(text) => format!("<del>{}</del>", self.nodes_to_facs(&inline_nodes(text))),
             Node::Addition(text) => format!("<add>{}</add>", self.nodes_to_facs(&inline_nodes(text))),
             Node::Note(text) => format!("<note>{}</note>", self.escape_xml(&unescape(text))),
@@ -1118,7 +1114,7 @@ impl<'a> Compiler<'a> {
                 }
             }
             Node::Supplied(text) => format!("<supplied>{}</supplied>", self.nodes_to_diplomatic(&inline_nodes(text))),
-            Node::SuppliedBlock(_) | Node::Norm(_) => String::new(),
+            Node::Norm(_) => String::new(),
             Node::Deletion(text) => format!("<del>{}</del>", self.nodes_to_diplomatic(&inline_nodes(text))),
             Node::Addition(text) => format!("<add>{}</add>", self.nodes_to_diplomatic(&inline_nodes(text))),
             Node::Note(text) => format!("<note>{}</note>", self.escape_xml(&unescape(text))),
@@ -1232,7 +1228,7 @@ impl<'a> Compiler<'a> {
                 _ => String::new(),
             },
             Node::Supplied(text) => format!("<supplied>{}</supplied>", self.nodes_to_normalized(&inline_nodes(text))),
-            Node::SuppliedBlock(_) | Node::Norm(_) => String::new(),
+            Node::Norm(_) => String::new(),
             Node::Deletion(text) => format!("<del>{}</del>", self.nodes_to_normalized(&inline_nodes(text))),
             Node::Addition(text) => format!("<add>{}</add>", self.nodes_to_normalized(&inline_nodes(text))),
             Node::Note(text) => {
@@ -1432,10 +1428,6 @@ impl<'a> Compiler<'a> {
                 Node::PageBreak(n) => {
                     output.push_str(&format!("<pb n=\"{}\"/>\n", self.escape_xml(n)));
                 }
-                Node::SuppliedBlock(text) => {
-                    let content = self.compile_normalized_fragment(text);
-                    output.push_str(&format!("<supplied>{}</supplied>", content));
-                }
                 Node::Norm(text) => {
                     output.push_str(&self.compile_normalized_fragment(text));
                 }
@@ -1455,7 +1447,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Used by:
     /// - The patching module to compile newly inserted content
-    /// - Block elements like `.head{content}` and `.supplied{content}`
+    /// - Block elements like `.head{content}`
     ///
     /// Its words are numbered and annotated like the main `compile()`'s.
     pub fn compile_fragment_from_dsl(&mut self, dsl: &str) -> String {

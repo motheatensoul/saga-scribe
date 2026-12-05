@@ -40,11 +40,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **`.supplied{…}` as its own construct**: supplied text over several words is `<…>` with a space in it (see Fixed); `.supplied{…}` is now ordinary markup, `<supplied>` around or inside words like `.q{…}`
 - **`.abbr[…]{…}`**: a whole abbreviated word is written `{kgs=konungs}`, like any other abbreviation; in files that encode abbreviations as `<choice><abbr><expan>`, it is compiled that way. `.abbr[` is now plain text
 - **Projects saved by Saga-Scribe 0.7 and earlier aren't opened** (nor those of 0.8.0 development builds before project format 2.1): opening one says so. To carry such a project over, export its TEI-XML with the version that saved it and import the file. Their conversion code is gone, and with it the versioned rules for writing imported XML as shorthand: a project is now always read from its saved file, and its shorthand is kept where it reads as that file
 
 ### Fixed
 
+- **Supplied text over several words is `<…>`**: supplied text with a space in it, standing on its own, goes around the words in it (`<ok maþr>`, `< ok>` for one whole word), each still a word, and `<…>` nests (`<ok <tveir> menn>`). In imported files it is shown that way and its words are edited one by one, keeping its attributes; typed, it wraps words, and taken out, its words stay. It used to be `.supplied{…}`, compiled anew as a whole whenever a word in it was edited, which lost its attributes; `.supplied{…}` is now markup like any other element's (see Removed)
 - **XML that isn't well-formed is refused on import**, with the line and column of the first error; it used to be imported as libxml2 repaired it, with a warning, which could move or drop markup unnoticed
 - **Markup inside a word goes on the levels the file has it on**: `*{A}*nnat` used to put `<hi>` on all three MENOTA levels, the normalized one included; it now goes on the levels the file has that markup on (read from the file when it is opened), and always on the level the shorthand shows, the normalized level getting the text (a pair's second half). In new documents and for markup a file doesn't have yet, that is the facsimile and diplomatic levels. Markup typed on an existing word of an imported file (`ok` to `*{o}*k`) now also reaches its diplomatic level; it used to stay on the facsimile level only
 - **A word typed in an imported file's shorthand can have its XML set right away** in the word panel's XML tab; it used to need the project saved and opened again

@@ -142,6 +142,7 @@ saga-scribe/
 | `[...]` | `<gap/>` | Gap |
 | `[...<txt>]` | `<gap/><supplied>txt</supplied>` | Gap + Supplied |
 | `<txt>` | `<supplied>txt</supplied>` | Supplied (content is DSL: entities, breaks, abbreviations) |
+| `<a b>`, `< a>` | `<supplied><w>a</w> <w>b</w></supplied>` | Supplied around words (whitespace in it, not glued: markup `supplied` with opener `<`) |
 | `-{txt}-` | `<del>txt</del>` | Deletion (content is DSL, as in `<txt>`) |
 | `+{txt}+` | `<add>txt</add>` | Addition (content is DSL) |
 | `?{txt}?` | `<unclear>txt</unclear>` | Unclear reading (content is DSL) |

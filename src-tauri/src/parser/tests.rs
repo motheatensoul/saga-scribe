@@ -77,10 +77,21 @@ fn test_lexer_supplied() {
 
 #[test]
 fn test_lexer_supplied_block() {
-    let mut lexer = Lexer::new(".supplied{missing text}");
-    let doc = lexer.parse().unwrap();
-    assert_eq!(doc.nodes.len(), 1);
-    assert!(matches!(&doc.nodes[0], Node::SuppliedBlock(t) if t == "missing text"));
+    // With whitespace in it, supplied text is markup around words
+    let doc = Lexer::new("<missing text>").parse().unwrap();
+    assert!(matches!(&doc.nodes[0], Node::Open(markup) if markup.name == "supplied" && markup.opener == "<"), "{:?}", doc.nodes);
+    // `.supplied{…}` is markup like any other element's
+    let doc = Lexer::new(".supplied{missing}").parse().unwrap();
+    assert!(matches!(&doc.nodes[0], Node::Inline { markup, .. } | Node::Open(markup) if markup.name == "supplied"), "{:?}", doc.nodes);
+}
+
+#[test]
+fn test_supplied_text_over_several_words() {
+    let xml = squash(&compile_plain("ok <tveir menn> kómu kæn<n>a < einn>").unwrap());
+    assert_eq!(
+        xml,
+        "<w>ok</w><supplied><w>tveir</w><w>menn</w></supplied><w>kómu</w><w>kæn<supplied>n</supplied>a</w><supplied><w>einn</w></supplied>"
+    );
 }
 
 #[test]

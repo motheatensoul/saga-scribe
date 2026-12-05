@@ -24,7 +24,6 @@ fn expansions(dsl: &str) -> Vec<(std::ops::Range<usize>, String, String)> {
                     out.push((node.span.clone(), dsl[mark.clone()].to_string(), dsl[expansion.clone()].to_string()));
                 }
                 SyntaxKind::Supplied { children, .. }
-                | SyntaxKind::SuppliedBlock { children, .. }
                 | SyntaxKind::Deletion { children, .. }
                 | SyntaxKind::Addition { children, .. }
                 | SyntaxKind::Norm { children, .. }

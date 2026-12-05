@@ -123,11 +123,20 @@ written by the scribe (`:para:`), not a paragraph break.
 [...3]       Gap of about three characters
 [...3<ab>]   Gap with supplied text
 <abc>        Supplied text (it can contain shorthand: kæn<n~//14:thorn:>a)
+<ok maþr>    Supplied text over several words (around them, each still a word)
 -{abc}-      Deletion
 +{abc}+      Addition
 ?{abc}?      Unclear reading
 ^{note}      Note
 ```
+
+Supplied text with a space in it, standing on its own, goes around the words in it:
+`<ok maþr>` is `<supplied><w>ok</w> <w>maþr</w></supplied>`, and `< ok>` (a space after `<`)
+is one whole word supplied. Without a space, or attached to letters, it is inside the word:
+`<ok>` is `<w><supplied>ok</supplied></w>`, `kæn<n>a` is `<w>kæn<supplied>n</supplied>a</w>`.
+In imported files, supplied text around words is shown the same way; typed, it wraps the
+words, and deleting its `<` and `>` leaves them as they are. (`.supplied{…}`, which this
+used to be written as, is now markup like any element's.)
 
 Supplied text, deletions, additions and unclear readings can contain shorthand: entities,
 gaps, line breaks and abbreviations (`þ?{:er:}?`, `-{ny[...]}-`). A note is plain text.

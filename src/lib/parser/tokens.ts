@@ -12,7 +12,6 @@ import {
     WordContinuationPageBreak,
     WordContinuationLineBreak,
     ParagraphBreak,
-    suppliedKeyword,
     normKeyword,
     BlockContent,
     Gap,
@@ -144,7 +143,7 @@ function topLevelEquals(peek: Peek, from: number, to: number): number {
 const hasTopLevelEquals = (peek: Peek, from: number, to: number) => topLevelEquals(peek, from, to) >= 0;
 
 /** Constructs written `.name{` that aren't markup (as the parser's `NOT_MARKUP`) */
-const NOT_MARKUP = new Set(["p", "supplied", "norm", "abbr"]);
+const NOT_MARKUP = new Set(["p", "norm", "abbr"]);
 const isAsciiAlpha = (code: number) => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 const isAsciiAlnum = (code: number) => isAsciiAlpha(code) || isDigit(code);
 
@@ -284,7 +283,6 @@ function scan(peek: Peek, offset: number): Found | Failed | null {
     if (at(".p") && spaceOrEnd(peek(offset - 1)) && spaceOrEnd(peek(offset + 2))) {
         return found(ParagraphBreak, 2);
     }
-    if (at(".supplied{")) return block(suppliedKeyword, 9);
     if (at(".norm{")) return block(normKeyword, 5);
     const markup = markupAt(peek, offset);
     if (markup !== null) return "close" in markup ? found(MarkupOpen, markup.opener) : markup;
@@ -295,7 +293,8 @@ function scan(peek: Peek, offset: number): Found | Failed | null {
         return end < 0 ? { opener: 4 } : found(Gap, end - offset);
     }
     if (at("<") && !at("<<")) {
-        const end = until(peek, offset + 1, ">");
+        // Nesting (`<ok <tveir> menn>`); with whitespace in it, the parser's markup around words
+        const end = bracketed(peek, offset + 1, ">");
         return end < 0 ? { opener: 1 } : found(Supplied, end - offset);
     }
     if (at("-{")) return inline(Deletion, "-");

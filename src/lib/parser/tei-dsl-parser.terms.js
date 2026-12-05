@@ -7,8 +7,7 @@ export const
   PageBreak = 5,
   LineBreak = 6,
   ParagraphBreak = 7,
-  suppliedKeyword = 33,
-  normKeyword = 34,
+  normKeyword = 32,
   BlockContent = 8,
   Gap = 9,
   Supplied = 10,
@@ -29,6 +28,5 @@ export const
   CompoundJoin = 25,
   Text = 26,
   Document = 27,
-  SuppliedBlock = 28,
-  NormBlock = 29,
-  Markup = 30
+  NormBlock = 28,
+  Markup = 29

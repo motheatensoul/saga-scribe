@@ -4,8 +4,8 @@
 //!
 //! Every node records the byte span it was parsed from, so any node can be
 //! traced back to the exact source text (for diagnostics, and for mapping edits
-//! to the nodes they touch). Block constructs (`.head{}`, `.supplied{}`,
-//! `.norm{}`) contain their parsed children instead of an unparsed string.
+//! to the nodes they touch). Block constructs (`.head{}`, `.norm{}`,
+//! supplied text over several words, `<a b>`) contain their parsed children instead of an unparsed string.
 //!
 //! The parser does not stop at the first syntax error: it records a
 //! [`Diagnostic`] with its position, treats the offending opener as plain text
@@ -52,10 +52,10 @@ pub enum SyntaxKind {
     Expansion { mark: Span, expansion: Option<Span> },
     /// `[...]`, `[...n]`, `[...<dsl>]`, `[...n<dsl>]`
     Gap { quantity: Option<u32>, supplied: Option<Span>, children: Vec<SyntaxNode> },
-    /// `<dsl>`: supplied text, its content parsed into `children`
+    /// `<dsl>`: supplied text inside a word (`kæn<n>a`), its content parsed
+    /// into `children`; with whitespace in it and standing on its own, it is
+    /// `<supplied>` markup around words instead (`<ok maþr>`, `< ok>`)
     Supplied { content: Span, children: Vec<SyntaxNode> },
-    /// `.supplied{dsl}`
-    SuppliedBlock { content: Span, children: Vec<SyntaxNode> },
     /// `-{dsl}-`: deleted text, its content parsed into `children`
     Deletion { content: Span, children: Vec<SyntaxNode> },
     /// `+{dsl}+`: added text, its content parsed into `children`
@@ -192,7 +192,6 @@ fn lower_node(node: &SyntaxNode, source: &str) -> Node {
                 supplied: supplied.as_ref().map(text),
             },
             SyntaxKind::Supplied { content, .. } => Node::Supplied(text(content)),
-            SyntaxKind::SuppliedBlock { content, .. } => Node::SuppliedBlock(text(content)),
             SyntaxKind::Deletion { content, .. } => Node::Deletion(text(content)),
             SyntaxKind::Addition { content, .. } => Node::Addition(text(content)),
             SyntaxKind::Note { content } => Node::Note(text(content)),
@@ -260,7 +259,7 @@ pub fn unescape(content: &str) -> std::borrow::Cow<'_, str> {
 pub const INSIDE_WORDS: &[&str] = &["hi", "c", "seg", "surplus", "damage", "subst"];
 
 /// Constructs written `.name{` that aren't markup (`.p` is standalone).
-const NOT_MARKUP: &[&str] = &["p", "supplied", "norm", "abbr"];
+const NOT_MARKUP: &[&str] = &["p", "norm", "abbr"];
 
 /// `.name` followed by `{` (or `[`): markup named `name`, and the length of
 /// `.name`. Names are letters and digits, with at most one prefix (`.me:expunged{`).
@@ -415,9 +414,6 @@ impl<'a> Parser<'a> {
                     flush_text!(start);
                     self.pos += 2;
                     Some((2, Ok(vec![self.node(SyntaxKind::ParagraphBreak, start)])))
-                } else if rest.starts_with(".supplied{") {
-                    flush_text!(start);
-                    Some((10, self.block(start, 10, |content, children| SyntaxKind::SuppliedBlock { content, children })))
                 } else if rest.starts_with(".norm{") {
                     flush_text!(start);
                     Some((6, self.block(start, 6, |content, children| SyntaxKind::Norm { content, children })))
@@ -453,9 +449,21 @@ impl<'a> Parser<'a> {
                 } else if rest.starts_with('<') && !rest.starts_with("<<") {
                     flush_text!(start);
                     self.pos += 1;
-                    let result = self.consume_until('>').map(|content| {
+                    // Nesting (`<ok <tveir> menn>`)
+                    let result = self.consume_bracketed('>').and_then(|content| {
+                        // With whitespace in it, around words: `<ok maþr>`, `< ok>`
+                        if self.src[content.clone()].contains(char::is_whitespace) && !self.glued(start, self.pos) {
+                            let markup = Markup {
+                                name: "supplied".to_string(),
+                                attributes: Vec::new(),
+                                pair: None,
+                                opener: "<".to_string(),
+                                closer: ">".to_string(),
+                            };
+                            return self.markup(start, markup, content, None);
+                        }
                         let children = self.parse_nested(content.clone());
-                        vec![self.node(SyntaxKind::Supplied { content, children }, start)]
+                        Ok(vec![self.node(SyntaxKind::Supplied { content, children }, start)])
                     });
                     Some((1, result))
                 } else if rest.starts_with("-{") {

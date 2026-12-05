@@ -19,7 +19,7 @@
 //! - Whitespace characters
 //! - Punctuation marks (configurable set)
 //! - Explicit `|` word boundary markers
-//! - Block elements (`.head{}`, `.supplied{}`) and numerals (`#.x.#`)
+//! - Block elements (`.head{}`, supplied text over words `<a b>`) and numerals (`#.x.#`)
 //!
 //! A character written with `\` before it is part of the word, even
 //! punctuation (`ꝼæ\;ðꝛ`); right after punctuation it continues the
@@ -224,7 +224,6 @@ impl WordTokenizer {
                 }
 
                 Node::Head(_)
-                | Node::SuppliedBlock(_)
                 | Node::Norm(_)
                 | Node::ParagraphBreak
                 | Node::HandShift(_)

@@ -39,7 +39,7 @@ impl<'a> Lexer<'a> {
     /// - A bracketed construct is unclosed (e.g., `{text` without `}`)
     /// - An expected delimiter is missing (e.g., `-{text}` without trailing `-`)
     /// - Either occurs inside a block construct's content (`.head{...}`,
-    ///   `.supplied{...}`, `.norm{...}`)
+    ///   `<...>`, `.norm{...}`)
     pub fn parse(&mut self) -> Result<Document, String> {
         let tree = syntax::parse(self.input);
         if let Some(error) = tree.diagnostics.first() {

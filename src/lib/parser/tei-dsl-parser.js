@@ -3,11 +3,11 @@ import {LRParser} from "@lezer/lr"
 import {dslTokens, markupContext} from "./tokens"
 export const parser = LRParser.deserialize({
   version: 14,
-  states: "#fQQOPOOO!qOPO'#CxO!vOPO'#CyO!{OPO'#CzOOOP'#DP'#DPOOOP'#C{'#C{QQOPOOOOOP,59d,59dOOOP,59e,59eOOOP,59f,59fO#VOPO,59fO#^OPO,59fOOOP-E6y-E6yOOOP1G/Q1G/QO#hOPO1G/QO#hOPO1G/QOOOP7+$l7+$lO#oOPO7+$lOOOP<<HW<<HW",
-  stateData: "#v~OPSOQSORSOSSOTSOUSOVSOXSOYSOZSO[SO]SO^SO_SO`SOaSObSOcROfSOgSOhSOiSOjSOqPOrQO~OWVO~OWWO~OdYOeXO~PQOe]O~PQOd_Oe]O~PQOe`O~PQOebO~PQO",
-  goto: "!mtPPPPPPPPPPPPPPPPPPPPPPPPPPPPuuu!PPPP!caSORUYZ^_aQUOQZRW[UZ^aQ^YRa_aTORUYZ^_a",
-  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document SuppliedBlock NormBlock Markup",
-  maxTerm: 35,
+  states: "#YQQOPOOO!nOPO'#CxO!sOPO'#CyOOOP'#C}'#C}OOOP'#Cz'#CzQQOPOOOOOP,59d,59dOOOP,59e,59eO!}OPO,59eO#UOPO,59eOOOP-E6x-E6xOOOP1G/P1G/PO#`OPO1G/PO#`OPO1G/POOOP7+$k7+$kO#gOPO7+$kOOOP<<HV<<HV",
+  stateData: "#n~OPROQRORROSROTROUROVROXROYROZRO[RO]RO^RO_RO`ROaRObROcQOfROgROhROiROjROpPO~OWUO~OdWOeVO~PQOeZO~PQOd]OeZO~PQOe^O~PQOe`O~PQO",
+  goto: "!krPPPPPPPPPPPPPPPPPPPPPPPPPPPPss}PP!aaROQTWX[]_QTOQXQWYTX[_Q[WR_]aSOQTWX[]_",
+  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document NormBlock Markup",
+  maxTerm: 33,
   context: markupContext,
   skippedNodes: [0],
   repeatNodeCount: 1,

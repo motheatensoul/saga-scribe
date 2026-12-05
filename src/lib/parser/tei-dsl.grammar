@@ -17,7 +17,6 @@ element {
   PageBreak |
   LineBreak |
   ParagraphBreak |
-  SuppliedBlock |
   NormBlock |
   Gap |
   Supplied |
@@ -37,9 +36,6 @@ element {
   Text
 }
 
-// .supplied{supplied text}
-SuppliedBlock { suppliedKeyword BlockContent }
-
 // .norm{normalized-only content}
 NormBlock { normKeyword BlockContent }
 
@@ -57,7 +53,6 @@ Markup { MarkupOpen element* (MarkupMiddle element*)? MarkupClose }
   LineBreak,
   // .p (standalone) starts a new paragraph
   ParagraphBreak,
-  suppliedKeyword,
   normKeyword,
   // {...} of a block
   BlockContent,

@@ -1259,8 +1259,12 @@ pub(super) enum MarkupPart {
 
 /// The markup part `token` is, if it is one.
 pub(super) fn markup_token(token: &str) -> Option<MarkupPart> {
-    if matches!(token, "}" | "}*") {
+    // `<…>` around words is supplied text (`<ok maþr>`)
+    if matches!(token, "}" | "}*" | ">") {
         return Some(MarkupPart::Close);
+    }
+    if token == "<" {
+        return Some(MarkupPart::Open);
     }
     let open = token.ends_with('{')
         && !token.contains(char::is_whitespace)
@@ -1273,7 +1277,7 @@ pub(super) fn markup_segment(segment: &Segment) -> Option<MarkupPart> {
     let Segment::Structural { shown: Some(shown), .. } = segment else { return None };
     Some(match shown.as_str() {
         "=" => MarkupPart::Middle,
-        s if s.ends_with('{') => MarkupPart::Open,
+        s if s.ends_with('{') || s.starts_with('<') => MarkupPart::Open,
         _ => MarkupPart::Close,
     })
 }
