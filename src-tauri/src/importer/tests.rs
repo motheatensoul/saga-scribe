@@ -1682,6 +1682,19 @@ fn test_out_of_step_guidance_falls_back_to_comparison() {
 }
 
 #[test]
+fn test_out_of_step_guidance_compares_with_the_last_compile() {
+    // A word added since import keeps its identity through a compile whose
+    // guidance doesn't fit (and so does its markup, by its token)
+    let mut session = Session::open(TWO_OKS);
+    session.compile(".p ok ok x maþr", false).unwrap();
+    let (_, before) = session.patcher.compute(".p ok ok x maþr", None).unwrap();
+    let guidance = Guidance { base_revision: 999, changes: vec![TextChange { from_a: 0, to_a: 9999, from_b: 0, to_b: 0 }] };
+    let (_, after) = session.patcher.compute(".p ok ok x maþr ok", Some(&guidance)).unwrap();
+    assert_eq!(after.ids[3], before.ids[3]);
+    assert!(after.ids[3] >= 4, "x was added: {:?}", after.ids);
+}
+
+#[test]
 fn test_menota_file_guided_edits_reimport_as_edited() {
     let Some(xml) = load_holmperg() else { return };
     let mut session = Session::open(&xml);
@@ -2211,4 +2224,43 @@ fn test_column_breaks_and_spaces_inside_words() {
     assert_eq!(import.dsl, ".p hel~///c={B}lo a.space[3]b");
     let (original, body) = imported_roundtrip(&xml, |d| d.replace("lo ", "lox ")).unwrap();
     assert_eq!(body, original.replace("lo</me:facs>", "lox</me:facs>"));
+}
+
+#[test]
+fn markup_inside_a_word_goes_on_the_levels_the_file_has_it_on() {
+    // `<hi>` on facs and dipl, `<choice><sic>…` on dipl only
+    let xml = menota_body(
+        r#"<w><choice><me:facs><hi>a</hi>b</me:facs><me:dipl><hi>a</hi>b</me:dipl><me:norm>ab</me:norm></choice></w> <w><choice><me:facs>c</me:facs><me:dipl><choice><sic>c</sic><corr>d</corr></choice></me:dipl><me:norm>d</me:norm></choice></w> <w><choice><me:facs>ok</me:facs><me:dipl>ok</me:dipl><me:norm>ok</me:norm></choice></w>"#,
+    );
+    let import = parse(&xml).unwrap();
+    // The shorthand shows facs, without the correction
+    assert_eq!(import.dsl, ".p *{a}*b c ok");
+    // Typed on a word without it: on the same levels (and facs, so that the
+    // shorthand still shows it), the others get the text
+    let (original, body) = imported_roundtrip(&xml, |d| d.replace(" ok", " *{o}*k")).unwrap();
+    assert_eq!(
+        body,
+        original.replace("<me:facs>ok</me:facs><me:dipl>ok</me:dipl>", "<me:facs><hi>o</hi>k</me:facs><me:dipl><hi>o</hi>k</me:dipl>")
+    );
+    let (original, body) = imported_roundtrip(&xml, |d| d.replace(" ok", " .corr{o=a}k")).unwrap();
+    assert_eq!(
+        body,
+        original.replace(
+            "<me:facs>ok</me:facs><me:dipl>ok</me:dipl><me:norm>ok</me:norm>",
+            "<me:facs><choice><sic>o</sic><corr>a</corr></choice>k</me:facs><me:dipl><choice><sic>o</sic><corr>a</corr></choice>k</me:dipl><me:norm>ak</me:norm>"
+        )
+    );
+}
+
+#[test]
+fn markup_inside_a_word_is_on_facs_and_dipl_where_the_file_has_none() {
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    let xml = Compiler::new().with_config(config.clone()).compile("*{o}*k .corr{o=a}k").unwrap();
+    assert!(xml.contains("<me:facs><hi>o</hi>k</me:facs>\n    <me:dipl><hi>o</hi>k</me:dipl>\n    <me:norm>ok</me:norm>"), "{xml}");
+    assert!(xml.contains("<me:dipl><choice><sic>o</sic><corr>a</corr></choice>k</me:dipl>\n    <me:norm>ak</me:norm>"), "{xml}");
+    // A file with a diplomatic level only
+    let levels = crate::parser::Levels { facs: false, norm: false, ..Default::default() };
+    let config = CompilerConfig { levels: Some(levels), ..config };
+    let xml = Compiler::new().with_config(config).compile("*{o}*k").unwrap();
+    assert!(xml.contains("<me:dipl><hi>o</hi>k</me:dipl>"), "{xml}");
 }

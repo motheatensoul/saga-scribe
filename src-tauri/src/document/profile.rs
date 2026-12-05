@@ -127,6 +127,13 @@ pub struct Profile {
     /// the page's (a new document's template option)
     #[serde(default)]
     pub pages_as_paragraphs: bool,
+    /// The levels markup inside a word is on, by element (the first of a
+    /// pair: `sic` for `<choice><sic>…</sic><corr>…</corr></choice>`), as
+    /// the file has it; markup it doesn't have goes on facs and dipl
+    /// (`Levels::of`). Always inferred from the file, so
+    /// not saved.
+    #[serde(skip)]
+    pub inline_levels: BTreeMap<String, Vec<Level>>,
 }
 
 impl Profile {
@@ -141,6 +148,12 @@ impl Profile {
         self.levels.contains(&level)
     }
 
+    /// The levels markup `name` inside a word is on (see `inline_levels`).
+    #[cfg(test)]
+    pub fn inline_levels_of(&self, name: &str) -> &[Level] {
+        self.inline_levels.get(name).map_or(&[Level::Facs, Level::Dipl], Vec::as_slice)
+    }
+
     /// MENOTA's three levels in a `<choice>`: what new documents and files
     /// without a profile get.
     pub fn menota() -> Self {
@@ -153,6 +166,7 @@ impl Profile {
             counts: ProfileCounts::default(),
             auto_line_numbers: false,
             pages_as_paragraphs: false,
+            inline_levels: BTreeMap::new(),
         }
     }
 
@@ -183,13 +197,55 @@ pub(super) fn in_token(tree: &Tree, id: NodeId) -> bool {
     false
 }
 
+/// Markup inside a word that the compiler writes on some levels only
+/// (`*{A}*nnat`, `.c{S}`, `.corr{a=b}`): the first element of a pair stands
+/// for it.
+const LEVELLED_INSIDE: &[&str] = &["hi", "c", "seg", "surplus", "damage", "sic", "orig"];
+
+/// The level `id` is inside, if it is inside one.
+fn level_of(tree: &Tree, id: NodeId) -> Option<Level> {
+    let mut current = tree.parent(id);
+    while let Some(parent) = current {
+        let element = tree.element(parent)?;
+        if let Some(("me", l)) = element.name.split_once(':') {
+            if let Some(level) = Level::ALL.into_iter().find(|level| level.local_name() == l) {
+                return Some(level);
+            }
+        }
+        if matches!(local(&element.name), "w" | "pc" | "num") {
+            return None;
+        }
+        current = tree.parent(parent);
+    }
+    None
+}
+
+/// The levels each kind of markup inside a word is on, by `counts`: a level
+/// with at least [`LEVEL_SHARE`] of the element's commonest level counts.
+fn inline_levels(counts: BTreeMap<String, BTreeMap<Level, usize>>) -> BTreeMap<String, Vec<Level>> {
+    counts
+        .into_iter()
+        .map(|(name, by_level)| {
+            let most = by_level.values().copied().max().unwrap_or(0);
+            let levels = by_level.into_iter().filter(|(_, n)| *n as f64 >= LEVEL_SHARE * most as f64).map(|(l, _)| l).collect();
+            (name, levels)
+        })
+        .collect()
+}
+
 /// The profile of the file whose body is `body`.
 pub fn infer(tree: &Tree, body: NodeId) -> Profile {
     let mut counts = ProfileCounts::default();
+    let mut inline: BTreeMap<String, BTreeMap<Level, usize>> = BTreeMap::new();
     for id in tree.descendants(body) {
         let Some(element) = tree.element(id) else { continue };
         let name = element.name.as_str();
         let local_name = local(name);
+        if LEVELLED_INSIDE.contains(&local_name) {
+            if let Some(level) = level_of(tree, id) {
+                *inline.entry(local_name.to_string()).or_default().entry(level).or_default() += 1;
+            }
+        }
         if local_name == "w" {
             counts.words += 1;
         }
@@ -264,6 +320,7 @@ pub fn infer(tree: &Tree, body: NodeId) -> Profile {
         counts,
         auto_line_numbers: false,
         pages_as_paragraphs: false,
+        inline_levels: inline_levels(inline),
     }
 }
 
@@ -307,6 +364,17 @@ mod tests {
             "<p><s><w>a<hi rend=\"red\">b</hi></w></s> <w>c<hi>d</hi></w> <cb n=\"B\"/><handShift new=\"#h1\"/> <l><w>e<handShift/>f<c>g</c></w></l></p>",
         );
         assert_eq!(p.counts.hidden.into_iter().collect::<Vec<_>>(), vec![("l".to_string(), 1)]);
+    }
+
+    #[test]
+    fn markup_inside_words_on_the_levels_the_file_has_it() {
+        let p = profile_of(
+            "<p><w><choice><me:facs><hi>A</hi>b</me:facs><me:dipl><hi>A</hi>b</me:dipl><me:norm>Ab</me:norm></choice></w> \
+             <w><choice><me:facs>c</me:facs><me:dipl><choice><sic>c</sic><corr>d</corr></choice></me:dipl><me:norm>d</me:norm></choice></w></p>",
+        );
+        assert_eq!(p.inline_levels_of("hi"), &[Level::Facs, Level::Dipl]);
+        assert_eq!(p.inline_levels_of("sic"), &[Level::Dipl]);
+        assert_eq!(p.inline_levels_of("c"), &[Level::Facs, Level::Dipl]);
     }
 
     #[test]

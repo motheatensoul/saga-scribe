@@ -24,7 +24,7 @@
 //! - Character-level tags (`<c type="initial">`) for paleographic markup
 //! - Inline notes from word annotations
 
-use super::ast::Node;
+use super::ast::{Markup, Node};
 use super::lexer::Lexer;
 use super::syntax::unescape;
 use super::wordtokenizer::WordTokenizer;
@@ -61,12 +61,30 @@ pub struct CompilerConfig {
 }
 
 /// The transcription levels a multi-level word is written with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Levels {
     pub facs: bool,
     pub dipl: bool,
     pub norm: bool,
     pub choice: bool,
+    /// The levels markup inside a word is on (facs, dipl, norm), by element
+    /// (a pair's first); markup not in it is on facs and dipl
+    pub inline: std::collections::BTreeMap<String, [bool; 3]>,
+}
+
+impl Default for Levels {
+    /// MENOTA's three, in a `<choice>`.
+    fn default() -> Self {
+        Self { facs: true, dipl: true, norm: true, choice: true, inline: Default::default() }
+    }
+}
+
+/// A level of a multi-level word, for markup inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InlineLevel {
+    Facs = 0,
+    Dipl = 1,
+    Norm = 2,
 }
 
 impl Levels {
@@ -78,7 +96,21 @@ impl Levels {
             dipl: profile.has(Level::Dipl),
             norm: profile.has(Level::Norm),
             choice: profile.choice,
+            inline: profile
+                .inline_levels
+                .iter()
+                .map(|(name, levels)| (name.clone(), Level::ALL.map(|level| levels.contains(&level))))
+                .collect(),
         })
+    }
+
+    /// Whether markup inside a word is on `level`: on the levels the file
+    /// has it on, and always on the one the shorthand shows (facs, or dipl
+    /// without it), so that what was typed stays in the shorthand.
+    fn inline_on(&self, markup: &Markup, level: InlineLevel) -> bool {
+        let shown = if self.facs { InlineLevel::Facs } else if self.dipl { InlineLevel::Dipl } else { InlineLevel::Norm };
+        let name = markup.pair.as_ref().map_or(markup.name.as_str(), |(first, _)| first.as_str());
+        level == shown || self.inline.get(name).map_or(level != InlineLevel::Norm, |on| on[level as usize])
     }
 }
 
@@ -467,9 +499,18 @@ impl<'a> Compiler<'a> {
     }
 
     /// Markup inside a word on one level: its content (and a pair's second
-    /// half) compiled for that level by `level`.
-    fn inline_level(&self, node: &Node, level: impl Fn(&Self, &[Node]) -> String) -> String {
+    /// half) compiled for that level by `level`. On a level the markup isn't
+    /// on (`Levels::inline`), only its content: a pair's first half on facs,
+    /// its second elsewhere.
+    fn inline_level(&self, node: &Node, on: InlineLevel, level: impl Fn(&Self, &[Node]) -> String) -> String {
         let Node::Inline { markup, content, second } = node else { return String::new() };
+        if !self.config.levels.as_ref().map_or(on != InlineLevel::Norm, |levels| levels.inline_on(markup, on)) {
+            let half = match second {
+                Some(second) if on != InlineLevel::Facs => second,
+                _ => content,
+            };
+            return level(self, &inline_nodes(half));
+        }
         let mut xml = markup.open_xml() + &level(self, &inline_nodes(content));
         if let Some(second) = second {
             xml.push_str(&markup.middle_xml());
@@ -566,7 +607,8 @@ impl<'a> Compiler<'a> {
     /// A word's levels as the configuration has them (the part after its
     /// start tag): MENOTA's three in a `<choice>` unless set otherwise.
     fn levels_xml(&self, facs: &str, dipl: &str, norm: &str) -> String {
-        let levels = self.config.levels.unwrap_or(Levels { facs: true, dipl: true, norm: true, choice: true });
+        let default = Levels::default();
+        let levels = self.config.levels.as_ref().unwrap_or(&default);
         let indent = if levels.choice { "    " } else { "  " };
         let mut inner = String::new();
         for (on, name, content) in [(levels.facs, "facs", facs), (levels.dipl, "dipl", dipl), (levels.norm, "norm", norm)] {
@@ -995,7 +1037,7 @@ impl<'a> Compiler<'a> {
             Node::Head(_) => String::new(),
             Node::CompoundJoin => " ".to_string(), // Space in facsimile
             Node::Space(_) => self.space_xml(node),
-            Node::Inline { .. } => self.inline_level(node, Self::nodes_to_facs),
+            Node::Inline { .. } => self.inline_level(node, InlineLevel::Facs, Self::nodes_to_facs),
             Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) | Node::HandShift(_) => {
                 self.word_break_tag(node).unwrap_or_default()
             }
@@ -1083,7 +1125,7 @@ impl<'a> Compiler<'a> {
             Node::Head(_) => String::new(),
             Node::CompoundJoin => " ".to_string(), // Space in diplomatic
             Node::Space(_) => self.space_xml(node),
-            Node::Inline { .. } => self.inline_level(node, Self::nodes_to_diplomatic),
+            Node::Inline { .. } => self.inline_level(node, InlineLevel::Dipl, Self::nodes_to_diplomatic),
             Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) | Node::HandShift(_) => {
                 self.word_break_tag(node).unwrap_or_default()
             }
@@ -1199,7 +1241,7 @@ impl<'a> Compiler<'a> {
             }
             Node::Head(_) => String::new(),
             Node::CompoundJoin => String::new(),
-            Node::Inline { .. } => self.inline_level(node, Self::nodes_to_normalized),
+            Node::Inline { .. } => self.inline_level(node, InlineLevel::Norm, Self::nodes_to_normalized),
             // Appended after the word by `nodes_to_normalized`
             Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) => String::new(),
             _ => String::new(),

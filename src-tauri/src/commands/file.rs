@@ -473,8 +473,10 @@ pub(crate) fn stage_project(project: &mut ProjectData, session: &ImportedSession
     let store = (!project.abbreviations.is_empty()).then_some(&project.abbreviations);
     let import = crate::importer::tei::parse_with_store(&xml, line_edition, store)?;
     let mut document = import.imported_document.ok_or("The saved document has no body")?;
-    if profile.is_some() {
-        document.profile = profile;
+    if let Some(mut profile) = profile {
+        // Inferred from the file, not saved
+        profile.inline_levels = document.profile.take().map(|p| p.inline_levels).unwrap_or_default();
+        document.profile = Some(profile);
     }
     let (dsl, rewritten) = crate::importer::tei::patching::keep_as_written(&project.source, &import.dsl);
     project.source = dsl;

@@ -111,9 +111,10 @@ pub fn compute_patches(segments: &[Segment], edited_dsl: &str) -> Result<Vec<Pat
 ///
 /// With [`Guidance`] (the editor's changes since the last compile), tokens
 /// outside the changed ranges keep their identity outright, and only tokens
-/// in a changed range are matched by comparison, locally. Without it (first
-/// compile, or out-of-step guidance), the whole document is compared with
-/// the original, which can mix up identical neighbouring words.
+/// in a changed range are matched by comparison, locally. Without it
+/// (out-of-step guidance), the whole document is compared with the last
+/// compile's, or on the first compile with the original, which can mix up
+/// identical neighbouring words.
 pub struct Patcher {
     original_dsl: String,
     original: OriginalTokens,
@@ -215,7 +216,10 @@ impl Patcher {
             return Ok((Vec::new(), state));
         }
 
-        let carried = carry(previous, guidance, edited_dsl, &tokens, &spans);
+        // Guidance that doesn't fit: the previous compile, compared (closer
+        // than the original, and it knows the tokens added since import)
+        let carried = carry(previous, guidance, edited_dsl, &tokens, &spans)
+            .or_else(|| previous.map(|previous| crate::identity::compare(previous, &tokens)));
         let origin: Vec<Option<usize>> = match &carried {
             // Original tokens are those with an original ID
             Some(ids) => ids

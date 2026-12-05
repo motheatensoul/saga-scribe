@@ -162,8 +162,9 @@ ${abc}       Surplus text (<surplus>)
 
 Where the markup stands on its own between words, it goes around the words it holds,
 each still a word of its own (`.psname{.fname{Ari} fróði}` is a `<persName>` around two
-`<w>`). Attached to letters, it is inside the word (`*{A}*nnat` is `<w><hi>A</hi>nnat</w>`,
-on each level of a MENOTA word). Markup that belongs to a word's text (`*{…}*`, `&{…}`,
+`<w>`). Attached to letters, it is inside the word (`*{A}*nnat` is `<w><hi>A</hi>nnat</w>`;
+in a MENOTA word, on the facsimile and diplomatic levels, while the normalized level gets
+the text: `Annat`; a pair's normalized level gets its second half). Markup that belongs to a word's text (`*{…}*`, `&{…}`,
 `${…}`, `.c{…}`, `.damage{…}`, `.subst{…}` and the pairs) is inside the word also on its
 own, as long as there is no space in it: `*{ok}*` is `<w><hi>ok</hi></w>`, `*{ ok}*` is
 `<hi><w>ok</w></hi>`. Markup around words can't contain a paragraph break
@@ -622,7 +623,11 @@ start, `=` and end together; the words of both halves stay). Projects imported b
 Inside a word, `<hi>`, `<c>`, `<seg>`, `<surplus>`, `<damage>` and a `<sic>`/`<corr>` pair
 are shown where they stand (`*{A}*nnat`, `.c{S}tephan`, `mikill.corr{mikit=mikit}`) when they
 cover part of the word; markup over the whole word stays hidden there (it would read as
-markup around the word), as does markup on the other levels, which an edit keeps.
+markup around the word), as does markup on the other levels, which an edit keeps. Markup typed inside a word goes on the
+levels the file has that kind of markup on (a file with `<hi>` on the facsimile and
+diplomatic levels gets it there, the normalized level gets the text), and always on the
+level the shorthand shows; markup the file doesn't have yet goes on the facsimile and
+diplomatic levels.
 
 The original file is kept and only edited passages are rewritten when the document is
 saved or exported (so are a new document's, once its file is made):
@@ -652,8 +657,7 @@ saved or exported (so are a new document's, once its file is made):
   change the XML below. **Apply** sets the word in the
   file and puts its shorthand in the editor; the XML must be a single, well-formed element
   of the same kind (a `<w>` stays a `<w>`). A word added in the shorthand can be edited
-  this way once the project has been saved and opened again. (In a new document, any word
-  can be: see [Projects and files](#projects-and-files).)
+  this way right away; later edits of it are merged into the XML set.
 - The word panel's **Markup** tab lists the elements of the file around the word (its
   sentence, quotation, name, paragraph, division), in it (`<hi>`, `<c>`, `<ex>`) and right
   before it (the line or page break that starts its line, a note), each with its

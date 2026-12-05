@@ -1502,10 +1502,10 @@ fn test_markup_glued_to_a_word_is_inside_it() {
 }
 
 #[test]
-fn test_markup_inside_a_word_is_on_every_level() {
+fn test_markup_inside_a_word_is_on_facs_and_dipl() {
     let xml = squash(&compile_menota("*{A}*nnat"));
     assert!(
-        xml.contains("<me:facs><hi>A</hi>nnat</me:facs><me:dipl><hi>A</hi>nnat</me:dipl><me:norm><hi>A</hi>nnat</me:norm>"),
+        xml.contains("<me:facs><hi>A</hi>nnat</me:facs><me:dipl><hi>A</hi>nnat</me:dipl><me:norm>Annat</me:norm>"),
         "{xml}"
     );
 }

@@ -101,7 +101,7 @@ impl Tracked {
 
 /// The IDs of `previous`'s tokens that `tokens` keeps, found by comparing
 /// the two sequences (without the editor's changes to go by).
-fn compare(previous: &Tracked, tokens: &[String]) -> Vec<Option<u64>> {
+pub(crate) fn compare(previous: &Tracked, tokens: &[String]) -> Vec<Option<u64>> {
     let a: Vec<&str> = previous.tokens.iter().map(String::as_str).collect();
     let b: Vec<&str> = tokens.iter().map(String::as_str).collect();
     let mut edits = Vec::with_capacity(a.len().max(b.len()));

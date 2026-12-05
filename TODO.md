@@ -24,12 +24,10 @@ when it is done (and record it in CHANGELOG.md if users notice).
   (the profile, confirmed on import; pinned normalized forms; one lineation for `//n`),
   step 6 (`.teis` 2.0: imported documents saved as `document.xml` with their profile, open
   records and annotation anchors; new documents keep words set in the XML tab), and the
-  word panel's XML tab of step 5 (all 2026-11-21). Left:
-  - step 5: inline markup (ranges such as `<ex>`, `<supplied>`) with their attributes in
-    their own controls in the word panel; attributes and levels have controls, and
-    the rest is edited in the XML tab (2026-11-22);
-  - a word typed in the shorthand of an imported file can only get its XML set after
-    the project is saved and opened again.
+  word panel's XML tab of step 5 (all 2026-11-21); step 5 is done as decided on
+  2026-11-22 (attributes and levels have controls, the markup tab sets attributes, the
+  rest is edited in the XML tab), and a word typed in the shorthand gets its XML set
+  right away (2026-12-05).
   Corpus gates: `scripts/fetch-menota-corpus.sh`, then
   `cd src-tauri; MENOTA_CORPUS=../tests/corpus/menota cargo test --release corpus_ -- --test-threads=1`
   (run them one at a time; together they can run out of memory).
@@ -39,7 +37,9 @@ when it is done (and record it in CHANGELOG.md if users notice).
 - **Without the editor's guidance, the patcher can move tokens.** Comparing whole
   documents, it may pair a run of identical tokens (e.g. `[...5]`) differently, delete
   them and insert them again as new ones, which loses their markup. The app always sends
-  guidance, but the patcher falls back to comparing when guidance doesn't fit. Words
+  guidance, but the patcher falls back to comparing when guidance doesn't fit: with the
+  last compile's shorthand (since 2026-12-05; before the first compile, with the file as
+  opened), so only the tokens changed since then can be mixed up. Words
   deleted and inserted again with the same text are recognised as moved
   (`Patcher::recognise_moves`) when it is clear which is which (as many deleted as
   inserted, or the guidance says); gaps, punctuation and breaks aren't, and neither is a
@@ -139,10 +139,10 @@ when it is done (and record it in CHANGELOG.md if users notice).
       (mostly in a `<choice>` there), `<seg>` 908, `<cb>` 771, `<space>` 64, `<subst>` 48;
       between tokens `<cb>` 2,676, `<handShift>` 85;
     - (done 2026-11-22/27: markup inside a word is shown, from the level the shorthand
-      follows; over a whole word too, `*{ok}*`, DSL rules 13) the import dialog still
-      counts markup inside words as unsupported;
-    - markup inside a word that is on some levels only (`<hi>` on facs and dipl): the
-      shorthand puts it on every level;
+      follows; over a whole word too, `*{ok}*`, DSL rules 13; the import dialog doesn't
+      count it as unsupported; 2026-12-05: typed, it goes on the levels the file has it
+      on, `Profile::inline_levels`, and on the shown level) markup inside a word only on
+      levels the shorthand doesn't show (a `<sic>`/`<corr>` on dipl only) isn't shown;
     - (done 2026-11-26/27: the word panel's **Markup** tab,
       `TreeSource::word_elements` / `set_element_attributes`; new documents are trees
       too, `create_document`; markup typed since the file was opened keeps its
