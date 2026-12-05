@@ -440,9 +440,10 @@ function createAnnotationStore() {
     }
 
     /**
-     * Load lemma confirmations from the old format (backward compat)
+     * Replaces the annotations with lemmas by word number (an imported
+     * file's own lemmas)
      */
-    function loadLegacyConfirmations(
+    function loadLemmas(
         confirmations: Record<
             number | string,
             { lemma: string; msa: string; normalized?: string }
@@ -503,18 +504,10 @@ function createAnnotationStore() {
         isLemmaConfirmed,
         getLemmaMapping,
         getLemmaMappings,
-        loadLegacyConfirmations,
+        loadLemmas,
 
-        // Legacy aliases for old API
-        confirm: (
-            wordIndex: number,
-            mapping: { lemma: string; msa: string; normalized?: string },
-        ) => confirmLemma(wordIndex, mapping, false),
         confirmWithHistory: confirmLemma,
-        unconfirm: (wordIndex: number) => unconfirmLemma(wordIndex, false),
         unconfirmWithHistory: unconfirmLemma,
-        isConfirmed: isLemmaConfirmed,
-        getMapping: getLemmaMapping,
     };
 }
 

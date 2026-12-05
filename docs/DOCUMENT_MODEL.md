@@ -243,15 +243,15 @@ words are rewritten from the projection, and the editor is told how many places 
 Loading parses the XML anyway; the projection is cheap next to that (the survey projected
 2.5M words in seconds).
 
-Done for imported projects (2026-11-21): opening one projects its file afresh, and the
-session works with those segments, not the saved ones (`onto_tree`). The stored shorthand
-is compared with the shorthand the saved segments make under the rules they were imported
-with; tokens the editor didn't edit are rewritten as the projection writes them, in groups
-of tokens that cover the same elements (an old `þꝩiat` becomes `þꝩi|at`), and edited
-tokens, added ones and the layout stay as typed (`rewrite_unedited`). Answers for replaced
-words move to the projected segments by their place in the file. The log says how many
-places were rewritten. Gate: `corpus_older_projects_are_brought_onto_the_tree` (rules 1
-and 2, unedited and with every 40th token edited).
+Done (2026-11-21; simplified 2026-12-05): opening a project imports its saved file
+(`document.xml`) again, and the stored shorthand is kept token by token where it reads as
+that projection; elsewhere the projection wins (`keep_as_written` in `patching.rs`). The
+log says how many places were rewritten. Because the projection is always made afresh, a
+change in how XML is written as shorthand needs no version or conversion: saved projects
+pick it up when opened. Projects in formats before 2.1 (with stored segments,
+`segments.json`) are refused rather than converted (there are none to support, decided
+2026-12-05); their conversion (`onto_tree`, `rewrite_unedited`, versioned DSL rules) was
+removed.
 
 ## The word panel
 
@@ -300,9 +300,8 @@ A new format version of the `.teis` holds:
   suggestions, view settings.
 
 `segments.json`, `output.xml` and the split original XML go away. New documents are trees
-created from a template, so new and imported documents take the same path. Older projects
-are converted on load: imported ones from their original XML plus the stored shorthand put
-through the lens; new ones from `output.xml`.
+created from a template, so new and imported documents take the same path. Projects in
+older formats are refused (2026-12-05).
 
 ## Steps
 
@@ -362,11 +361,8 @@ text).
      (`identity::Parking`, `renumberParking`). Which deleted word an insertion is
      comes from the guidance, or, without it, from there being as many of that text
      deleted as inserted. The segments are the tree's tokens: importing and opening
-     project the file's tree afresh (a project saved with older rules is brought onto
-     it, see "Keeping the shorthand as written"), and each segment is found at its node
-     (`TreeSource`); the saved segments are only read to convert a project, or where a
-     file can't be projected with spans. `segments.json` goes with the file format
-     (step 6).
+     project the file's tree afresh (see "Keeping the shorthand as written"), and each
+     segment is found at its node (`TreeSource`).
    Both need the shorthand to read as the same tokens as the file's words. DSL rules 3
    and 4 (escaped characters, `#…#` numerals, separated neighbours, braced break numbers,
    shorthand in `<…>`) brought that from 94 to all 288 files. Gate:
@@ -385,8 +381,7 @@ text).
    way (`MergedWord::kept_levels`). The lineation `//n` stands for is the profile's
    `line_edition` (the manuscript's, `ms`, by default; chosen in the import dialog, which
    imports again): line breaks of the others are projected as structure (DSL rules 6,
-   `project_body_with`), and an older project's tokens for them are dropped when it is
-   brought onto the tree. Not yet: the abbreviation and punctuation encoding in the compiler,
+   `project_body_with`). Not yet: the abbreviation and punctuation encoding in the compiler,
    resetting a pinned level to its derivation, and showing in the word panel which levels
    are derived (step 5).
 5. **Word panel** on the typed layer. Started (2026-11-21): the word panel's XML tab
@@ -404,7 +399,7 @@ text).
    annotations; `segments.json`, `output.xml` and the split original are gone for them.
    Opening reads `document.xml` as an import with the saved profile, keeps the stored
    shorthand where it reads as the file (`keep_as_written`) and finds the records' words
-   again. Projects of 1.x are opened as before and saved as 2.0. New documents (decided
+   again. Projects of 1.x and 2.0 are refused (2026-12-05). New documents (decided
    2026-11-21: the XML must be a usable edition, so annotations stay compiled into it):
    their XML is still compiled from the shorthand with lemmas, notes and other
    annotations, and a word whose XML is set in the word panel is kept as an override

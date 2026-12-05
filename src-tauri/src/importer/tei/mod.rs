@@ -9,7 +9,7 @@
 //! fidelity for round-trip export:
 //!
 //! ```text
-//! TEI-XML → document tree → [project_body] → Segments → [segments_to_dsl] → DSL
+//! TEI-XML → document tree → [project_body_with] → Segments → [segments_to_dsl] → DSL
 //!                            ↓
 //!                     (preserved for export)
 //!                            ↓
@@ -20,7 +20,7 @@
 //! ## Key Components
 //!
 //! - **[`crate::document`]**: The document as a tree, and its projection to
-//!   segments ([`project_body`](crate::document::project_body))
+//!   segments ([`project_body_with`](crate::document::project_body_with))
 //! - **[`extraction`]**: Writes segments as DSL ([`segments_to_dsl`](extraction::segments_to_dsl));
 //!   its extractor is kept for tests, as the reference the projection matches
 //! - **[`segments`]**: Defines the [`Segment`](segments::Segment) manifest structure

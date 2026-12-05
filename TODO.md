@@ -20,7 +20,7 @@ when it is done (and record it in CHANGELOG.md if users notice).
 - **Document model** (`docs/DOCUMENT_MODEL.md`, design agreed 2026-11-11): the XML is the
   only truth, views are lenses, and a project profile describes the transcription levels.
   Done: steps 1 to 3 (the tree, the projection, edits merged into words and applied to the
-  tree, replaced and moved words, older projects brought onto the current rules), step 4
+  tree, replaced and moved words), step 4
   (the profile, confirmed on import; pinned normalized forms; one lineation for `//n`),
   step 6 (`.teis` 2.0: imported documents saved as `document.xml` with their profile, open
   records and annotation anchors; new documents keep words set in the XML tab), and the
@@ -49,9 +49,9 @@ when it is done (and record it in CHANGELOG.md if users notice).
   children. Text could be read from the file's text where it has no references.
 - **Compiles don't check their output**: exporting TEI-XML refuses XML libxml2 doesn't
   read as well-formed (`export_tei`), and saving a project warns when its `output.xml`
-  isn't, but a compile writes with `Tree::write`, not `write_checked` (parsing the whole
-  file again on every edit is too slow), so nothing checks that the written file reads as
-  the tree it came from. The tree check could run on the nodes an edit wrote anew.
+  isn't, but a compile writes with `Tree::write_recording`, unchecked (`write_checked`,
+  which parses the whole file again, is too slow for every edit and is used by tests
+  only), so nothing checks that the written file reads as the tree it came from. The tree check could run on the nodes an edit wrote anew.
 - **Import of XML that isn't well-formed is only warned about**: `crate::xml::parse` uses
   libxml2's recover mode, so a broken file is imported as libxml2 repairs it, with a
   warning in the log (unedited parts are still copied from the original bytes). Whether
@@ -102,13 +102,15 @@ when it is done (and record it in CHANGELOG.md if users notice).
     the notation is parsed and compiled as the MENOTA handbook (ch. 6) encodes it, `<am>`
     on facs, `<ex>` on dipl, the word on norm; a fused letter's base letter comes from
     MUFI's character list (`static/characters/mufi-export.json`, `entities::base_letter`);
-    `{=n}` has no mark; `.abbr[…]{…}` still parses. Left:
+    `{=n}` has no mark; `.abbr[…]{…}` was removed (2026-12-05: a whole word is
+    `{kgs=konungs}`, a mark may hold markup, `{f?{:rabar:}?=fra}`). Left:
     - (done 2026-11-22: the importer writes `<am>`/`<ex>` as `{…=…}` in the facsimile
       text, DSL rules 7 and 9; 2026-11-29, DSL rules 16: words whose marks and expansions
       don't pair up letter for letter, with punctuation, spaces or gaps, `<abbr>`/`<expan>`
-      or swapped `<am>`/`<ex>` are `{…=…}` too, 489 `.abbr` in the corpus down to 5)
-      left: a mark with markup inside it (`<am><unclear>&asup;</unclear></am>`, `<am><add>`,
-      5 words in the corpus) is still `.abbr[facs]{dipl}`, since a mark can't hold braces;
+      or swapped `<am>`/`<ex>` are `{…=…}` too; 2026-12-05: the last 5, a mark with markup
+      inside it, `{f?{:rabar:}?=fra}`) left: in documents without `<w>`, `<am>`/`<ex>` in
+      the loose text are read as text, so `word <am>þ</am><ex>at</ex>` reads `þ|þat`, not
+      `{þ=þat}` (new documents always have `<w>`);
     - (done 2026-11-22: the store, `{mark}`, import filling it and writing short forms,
       DSL rules 8; the **Abbreviations** dialog, 2026-11-22) JSON export/import of a store
       for reuse;
@@ -126,7 +128,7 @@ when it is done (and record it in CHANGELOG.md if users notice).
     highlighting, the help dialog and the user guide. Left:
     - (done 2026-11-22, DSL rules 10: markup around tokens is shown on import, its tags
       `Structural` segments with `shown`; wrapping, unwrapping and renaming are applied
-      to the tree, `apply.rs`; older projects get it in their shorthand, `rewrite_unedited`)
+      to the tree, `apply.rs`)
       moving where kept markup ends and adding, renaming and removing pairs work too
       (2026-11-27; `<cb>` and `<handShift>` are shown
       since DSL rules 11, 2026-11-27; `<cb>` inside a word since 11, `<handShift>` inside
@@ -195,13 +197,11 @@ when it is done (and record it in CHANGELOG.md if users notice).
   - **Junicode as an optional editor font** (entities are shown as characters since
     0.8.0, set in Junicode).
   - **Cost of the breaking changes:** `syntax.rs`, `tokens.ts`, the grammar, the DSL
-    corpus, the help dialog and the user guide change together. The `.teis` format
-    version goes up, and older DSL is rewritten when loaded. `DSL_RULES` goes up for
-    imported documents. The importer fills the store from `<am>`/`<ex>` pairs and writes
-    short forms where the expansion matches the default. Whole-word `<choice>`
-    abbreviations without `<am>`/`<ex>` still need a DSL form, perhaps `{kgs=konungs}`
-    over the whole word. XML and DSL must still read as
-    the same tokens.
+    corpus, the help dialog and the user guide change together. Imported projects pick up
+    a new way of writing XML as shorthand when opened (`keep_as_written`); after 0.8.0,
+    shorthand typed in new documents that would read differently needs the `.teis`
+    format version raised and a conversion on load. XML and DSL must still read as the
+    same tokens.
 
 ## Distribution
 

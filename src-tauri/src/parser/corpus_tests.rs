@@ -20,7 +20,6 @@ fn kind_name(kind: &SyntaxKind) -> &'static str {
         SyntaxKind::Text => "Text",
         SyntaxKind::LineBreak { .. } => "LineBreak",
         SyntaxKind::PageBreak { .. } => "PageBreak",
-        SyntaxKind::Abbreviation { .. } => "Abbreviation",
         SyntaxKind::Expansion { .. } => "Expansion",
         SyntaxKind::Gap { .. } => "Gap",
         SyntaxKind::Supplied { .. } => "Supplied",
@@ -74,7 +73,7 @@ fn constructs(dsl: &str) -> Option<Value> {
 fn generated_inputs() -> Vec<String> {
     const PIECES: &[&str] = &[
         "//", "///", "~", "|", ":", "et", "a", "þ", " ", "\n", "1", "3v", "-", "+", "?", "^",
-        "{", "}", "[", "]", "<", ">", "-{", "}-", "+{", "}+", "?{", "}?", "^{", "[...", ".abbr[",
+        "{", "}", "[", "]", "<", ">", "-{", "}-", "+{", "}+", "?{", "}?", "^{", "[...", "{k=",
         ".head{", ".supplied{", ".norm{", ".", "~//", "~///", ":et:", "ꝛ", "𝔞", ".p", "p", "h",
         "\\", "#", ";", ",", "=", "*{", "}*", "&{", "${", ".q{", ".corr{", "///c=", ".space[", ".hs{",
         ".rdg[",

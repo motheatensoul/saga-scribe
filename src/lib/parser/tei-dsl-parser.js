@@ -3,16 +3,16 @@ import {LRParser} from "@lezer/lr"
 import {dslTokens, markupContext} from "./tokens"
 export const parser = LRParser.deserialize({
   version: 14,
-  states: "#xQQOPOOO!tOPO'#CzO!yOPO'#C{O#OOPO'#C|O#TOPO'#C}OOOP'#DT'#DTOOOP'#DO'#DOQQOPOOO#_OPO,59fOOOP,59g,59gOOOP,59h,59hOOOP,59i,59iO#dOPO,59iO#kOPO,59iOOOP-E6|-E6|OOOP1G/Q1G/QOOOP1G/T1G/TO#uOPO1G/TO#uOPO1G/TOOOP7+$o7+$oO#|OPO7+$oOOOP<<HZ<<HZ",
-  stateData: "$T~OPTOQTORTOSTOTTOUTOVTOZTO[TO]TO^TO_TO`TOaTObTOcTOdTOeSOhTOiTOjTOkTOlTOtPOuQOvRO~OXWO~OWXO~OWYO~Of[OgZO~PQOY_O~Og`O~PQOfbOg`O~PQOgcO~PQOgeO~PQO",
-  goto: "!qxPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPyyyy!TPPPP!gaTOSV[]abdQVOQ]SW^V]adQa[RdbaUOSV[]abd",
-  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent BracketContent BraceContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document Abbreviation SuppliedBlock NormBlock Markup",
-  maxTerm: 39,
+  states: "#fQQOPOOO!qOPO'#CxO!vOPO'#CyO!{OPO'#CzOOOP'#DP'#DPOOOP'#C{'#C{QQOPOOOOOP,59d,59dOOOP,59e,59eOOOP,59f,59fO#VOPO,59fO#^OPO,59fOOOP-E6y-E6yOOOP1G/Q1G/QO#hOPO1G/QO#hOPO1G/QOOOP7+$l7+$lO#oOPO7+$lOOOP<<HW<<HW",
+  stateData: "#v~OPSOQSORSOSSOTSOUSOVSOXSOYSOZSO[SO]SO^SO_SO`SOaSObSOcROfSOgSOhSOiSOjSOqPOrQO~OWVO~OWWO~OdYOeXO~PQOe]O~PQOd_Oe]O~PQOe`O~PQOebO~PQO",
+  goto: "!mtPPPPPPPPPPPPPPPPPPPPPPPPPPPPuuu!PPPP!caSORUYZ^_aQUOQZRW[UZ^aQ^YRa_aTORUYZ^_a",
+  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document SuppliedBlock NormBlock Markup",
+  maxTerm: 35,
   context: markupContext,
   skippedNodes: [0],
   repeatNodeCount: 1,
   tokenData: "RORO",
   tokenizers: [dslTokens],
-  topRules: {"Document":[0,29]},
+  topRules: {"Document":[0,27]},
   tokenPrec: 0
 })

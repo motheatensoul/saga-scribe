@@ -74,12 +74,13 @@ complete edition. Changing the template before there is anything in the document
 its file anew from the new template.
 
 `document.xml` is the file with your edits: what you didn't edit is in it exactly as it
-was, in the file you imported or as it was last saved. Projects saved before, with the
-compiled XML (`output.xml`), are opened as before, and their file is made from that
-shorthand when they are first compiled. When the project is opened, the shorthand is
-compared with that file, and any place where it doesn't read as the file is rewritten from
-it (the log says how many). Projects saved with Saga-Scribe 0.8 can't be opened with
-earlier versions.
+was, in the file you imported or as it was last saved. A new document's project holds its
+compiled XML (`output.xml`) instead, and its file is made from the shorthand when it is
+first compiled after opening. When the project is opened, the shorthand is compared with
+that file, and any place where it doesn't read as the file is rewritten from it (the log
+says how many). Projects saved with Saga-Scribe 0.8 can't be opened with earlier versions,
+and Saga-Scribe 0.8 doesn't open projects saved with earlier versions: export their TEI-XML
+there and import it instead.
 
 **Open** (**Ctrl+O**) opens a project, or a plain shorthand file (`.dsl` or `.txt`).
 **Save** (**Ctrl+S**) saves the project; the first save asks for a location. Projects saved
@@ -216,8 +217,10 @@ has its expansions, the default first. An expansion written out always wins over
 
 The store is saved with the project (`abbreviations.json`).
 
-The older form `.abbr[kgs]{konungs}`, for a whole word, still works and is encoded as
-`<choice><abbr>kgs</abbr><expan>konungs</expan></choice>`. When a TEI file is imported, its
+A whole abbreviated word is `{kgs=konungs}`. The mark may hold shorthand, such as an
+unclear reading (`{f?{:rabar:}?=fra}`); an `=` in it as text is written `\=`. In files whose
+abbreviations are `<choice><abbr>…</abbr><expan>…</expan></choice>`, that is how they are
+written. When a TEI file is imported, its
 `<am>` and `<ex>` are written as `{mark=expansion}` where they stand in the word, in the
 word's facsimile text; where the diplomatic level has other letterforms (`ꝼ` and `f`), it
 keeps them. Where a mark and its expansion stand at different letters (`kn¯gs` and

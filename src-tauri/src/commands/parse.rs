@@ -364,7 +364,6 @@ pub struct StagedDocument {
     pub abbreviations: crate::importer::tei::abbreviations::Store,
     /// How the file encodes its transcription, for the editor to confirm
     pub profile: Option<crate::document::profile::Profile>,
-    pub dsl_rules: u32,
     pub decisions: HashMap<usize, Decision>,
 }
 
@@ -380,7 +379,6 @@ impl ImportedSession {
             is_menota: source.document.is_menota,
             abbreviations: source.document.abbreviations.clone(),
             profile: source.document.profile.clone(),
-            dsl_rules: source.document.dsl_rules,
             decisions: source.document.decisions.clone(),
         };
         slots.staged = Some((handle, source));
@@ -629,7 +627,7 @@ impl ImportedSource {
             original_xml.clear();
             attributes.clear();
         }
-        self.patcher.set_original(segment, &dsl, &self.document.segments, self.document.dsl_rules);
+        self.patcher.set_original(segment, &dsl, &self.document.segments);
         let (from, to) = self.patcher.span_of_token(token).ok_or("The word isn't in the shorthand")?;
         let element = tree.segment_element(segment);
         let attribute = |name: &str| element.and_then(|e| e.attribute(name)).map(str::to_string);
@@ -719,31 +717,17 @@ impl ImportedSource {
 
     /// Reads the file into its tree and prepares the patcher, so the first
     /// edit doesn't wait for either (a large manuscript takes a second).
-    pub fn new(document: ImportedDocument, original_body_xml: String, preamble: String, postamble: String) -> Self {
-        Self::with_tree(document, None, original_body_xml, preamble, postamble)
-    }
-
-    /// [`new`](Self::new), with the file already parsed into `tree` if it was.
-    pub fn with_tree(
-        mut document: ImportedDocument,
-        tree: Option<crate::document::Tree>,
-        original_body_xml: String,
-        preamble: String,
-        postamble: String,
-    ) -> Self {
+    pub fn new(mut document: ImportedDocument, original_body_xml: String, preamble: String, postamble: String) -> Self {
         let timer = perf::timer();
         let tree = document.spans.as_deref().and_then(|spans| {
-            match tree {
-                Some(tree) => TreeSource::on(tree, preamble.len(), postamble.len(), &document.segments, spans),
-                None => TreeSource::new(&preamble, &original_body_xml, &postamble, &document.segments, spans),
-            }
+            TreeSource::new(&preamble, &original_body_xml, &postamble, &document.segments, spans)
                 .inspect_err(|e| {
                     log::warn!("The imported file couldn't be mapped onto its segments ({e}); edits rebuild its body")
                 })
                 .ok()
         });
         let config = compiler_config_for(&document, Originals::new(tree.as_ref()));
-        let patcher = Patcher::new(&document.segments, document.dsl_rules);
+        let patcher = Patcher::new(&document.segments);
         // The tree has the file's XML; the segments' copies of it go
         if let Some(tree) = &tree {
             document.drop_copies(|id| tree.segment_xml(id), |id| tree.segment_attributes(id));
@@ -1753,7 +1737,6 @@ mod imported_identity_tests {
         let fields = crate::commands::file::ProjectFields {
             source: dsl.to_string(),
             output: xml.to_string(),
-            confirmations_json: "{}".into(),
             template_id: "menota".into(),
             metadata_json: None,
             annotations_json: None,

@@ -12,12 +12,9 @@ import {
     WordContinuationPageBreak,
     WordContinuationLineBreak,
     ParagraphBreak,
-    abbrKeyword,
     suppliedKeyword,
     normKeyword,
     BlockContent,
-    BracketContent,
-    BraceContent,
     Gap,
     Supplied,
     Deletion,
@@ -289,11 +286,6 @@ function scan(peek: Peek, offset: number): Found | Failed | null {
     }
     if (at(".supplied{")) return block(suppliedKeyword, 9);
     if (at(".norm{")) return block(normKeyword, 5);
-    if (at(".abbr[")) {
-        const abbrEnd = bracketed(peek, offset + 6, "]");
-        const end = abbrEnd >= 0 && peek(abbrEnd) === 123 ? bracketed(peek, abbrEnd + 1, "}") : -1;
-        return end < 0 ? { opener: 6 } : found(abbrKeyword, 5);
-    }
     const markup = markupAt(peek, offset);
     if (markup !== null) return "close" in markup ? found(MarkupOpen, markup.opener) : markup;
     if (at("[...")) {
@@ -349,15 +341,7 @@ export const dslTokens = new ExternalTokenizer((input: InputStream, stack) => {
     }
     const peek: Peek = (offset) => (offset >= bound ? -1 : input.peek(offset));
 
-    // The parts of an abbreviation or block, after its keyword (checked whole by `scan`)
-    if (stack.canShift(BracketContent) && input.next === 91) {
-        input.acceptToken(BracketContent, bracketed(peek, 1, "]"));
-        return;
-    }
-    if (stack.canShift(BraceContent) && input.next === 123) {
-        input.acceptToken(BraceContent, bracketed(peek, 1, "}"));
-        return;
-    }
+    // A block's content, after its keyword (checked whole by `scan`)
     if (stack.canShift(BlockContent) && input.next === 123) {
         input.acceptToken(BlockContent, bracedBlock(peek, 1));
         return;

@@ -390,11 +390,6 @@ impl<'a> Compiler<'a> {
                 }
                 result
             }
-            Node::Abbreviation { abbr, expansion } => {
-                let abbr = self.nodes_to_xml(&inline_nodes(abbr));
-                let expansion = self.nodes_to_xml(&inline_nodes(expansion));
-                format!("<choice><abbr>{}</abbr><expan>{}</expan></choice>", abbr, expansion)
-            }
             Node::StoredExpansion { mark } => {
                 let node = self.stored(mark);
                 self.node_to_xml(&node)
@@ -959,7 +954,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The facsimile level represents the manuscript exactly as it appears:
     /// - Entity references are preserved (e.g., `&eth;`)
-    /// - Abbreviations show the abbreviated form only (e.g., `<abbr>w</abbr>`)
+    /// - Abbreviations show the mark only (e.g., `<am>&bar;</am>`)
     /// - Supplied text is omitted (editor's additions not visible in facsimile)
     /// - Gaps show only the gap marker, not supplied readings
     fn nodes_to_facs(&self, nodes: &[Node]) -> String {
@@ -975,9 +970,6 @@ impl<'a> Compiler<'a> {
             Node::Text(text) => self.escape_xml(&unescape(text)),
             Node::Literal(c) => self.escape_xml(c),
             Node::Entity(name) => format!("&{};", name),
-            Node::Abbreviation { abbr, .. } => {
-                format!("<abbr>{}</abbr>", self.nodes_to_facs(&inline_nodes(abbr)))
-            }
             Node::StoredExpansion { mark } => self.node_to_facs(&self.stored(mark)),
             // The mark as written; nothing where there is none
             Node::Expansion { mark, .. } => {
@@ -1016,7 +1008,7 @@ impl<'a> Compiler<'a> {
     /// The diplomatic level is a readable interpretation of the manuscript:
     /// - Entities are resolved to their character values
     /// - Combining marks (abbreviation markers) are removed
-    /// - Abbreviations are expanded (e.g., `<expan>world</expan>`)
+    /// - Abbreviations are expanded (e.g., `<ex>onun</ex>`)
     /// - Supplied text is shown with `<supplied>` tags
     fn nodes_to_diplomatic(&self, nodes: &[Node]) -> String {
         let mut output = String::new();
@@ -1051,9 +1043,6 @@ impl<'a> Compiler<'a> {
                 }
                 // Final fallback to entity reference
                 format!("&{};", name)
-            }
-            Node::Abbreviation { expansion, .. } => {
-                format!("<expan>{}</expan>", self.nodes_to_diplomatic(&inline_nodes(expansion)))
             }
             Node::StoredExpansion { mark } => self.node_to_diplomatic(&self.stored(mark)),
             // The expansion; a letter with the mark fused into it was written,
@@ -1189,9 +1178,6 @@ impl<'a> Compiler<'a> {
                     }
                 }
                 format!("&{};", name)
-            }
-            Node::Abbreviation { expansion, .. } => {
-                format!("<expan>{}</expan>", self.nodes_to_normalized(&inline_nodes(expansion)))
             }
             // The word as read: the expansion is part of its text
             Node::Expansion { expansion, .. } => self.nodes_to_normalized(&inline_nodes(expansion)),
@@ -1519,7 +1505,7 @@ impl<'a> Compiler<'a> {
     }
 }
 
-/// The DSL inside a construct (`.abbr[k:bar:]`) as nodes, so its entities are
+/// The DSL inside a construct (`{k:bar:=…}`) as nodes, so its entities are
 /// compiled like anywhere else; unparseable content stays text.
 fn inline_nodes(dsl: &str) -> Vec<Node> {
     Lexer::new(dsl)

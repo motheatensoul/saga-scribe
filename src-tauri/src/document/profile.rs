@@ -132,6 +132,7 @@ pub struct Profile {
 impl Profile {
     /// The level the shorthand writes: facs if there is one, otherwise dipl,
     /// otherwise the first.
+    #[cfg(test)]
     pub fn primary(&self) -> Option<Level> {
         [Level::Facs, Level::Dipl].into_iter().find(|l| self.levels.contains(l)).or(self.levels.first().copied())
     }

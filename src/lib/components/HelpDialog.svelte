@@ -99,9 +99,9 @@
             desc: "Abbreviation with the store's expansion",
         },
         {
-            syntax: ".abbr[d.]{deus}",
-            output: "<choice><abbr>d.</abbr><expan>deus</expan></choice>",
-            desc: "Whole-word abbreviation (older form)",
+            syntax: "{kgr=konungr}",
+            output: "<am>kgr</am> / <ex>konungr</ex>",
+            desc: "Whole-word abbreviation",
         },
         {
             syntax: "[...]",

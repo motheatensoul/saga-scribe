@@ -17,6 +17,7 @@ impl Tree {
     ///
     /// If the tree holds something XML can't express (a comment containing
     /// `--`, a name that isn't one, a control character).
+    #[cfg(test)]
     pub fn write(&self) -> Result<String, String> {
         let mut out = String::with_capacity(self.source().len() + 64);
         let mut recorder = Recorder::none();
@@ -47,11 +48,12 @@ impl Tree {
     }
 
     /// [`write`](Self::write), checked: the output is parsed by libxml2 again
-    /// and must give the same tree. Use this for anything that is saved.
+    /// and must give the same tree (tests; saving checks well-formedness only).
     ///
     /// # Errors
     ///
     /// If writing fails, or the output doesn't read as this tree.
+    #[cfg(test)]
     pub fn write_checked(&self) -> Result<String, String> {
         let out = self.write()?;
         let reread = Tree::parse(&out).map_err(|e| format!("The written document doesn't parse: {e}"))?;
@@ -394,6 +396,7 @@ fn root_element_offset(xml: &str) -> Option<usize> {
 /// Where two trees first differ in content, if they do. Spans and formatting
 /// don't count; adjacent text nodes count as one (libxml2 merges them when
 /// reading), and empty ones as none.
+#[cfg(test)]
 pub(super) fn first_difference(a: &Tree, a_id: NodeId, b: &Tree, b_id: NodeId) -> Option<String> {
     if a.kind(a_id) != b.kind(b_id) {
         return Some(format!("{:?} became {:?}", a.kind(a_id), b.kind(b_id)));
@@ -420,12 +423,14 @@ pub(super) fn first_difference(a: &Tree, a_id: NodeId, b: &Tree, b_id: NodeId) -
     None
 }
 
+#[cfg(test)]
 #[derive(Debug)]
 enum Child {
     Text(String),
     Node(NodeId),
 }
 
+#[cfg(test)]
 fn merged_children(tree: &Tree, id: NodeId) -> Vec<Child> {
     let mut out: Vec<Child> = Vec::new();
     for &child in tree.children(id) {

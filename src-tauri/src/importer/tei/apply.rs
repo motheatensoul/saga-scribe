@@ -107,8 +107,6 @@ impl TreeSource {
     /// # Errors
     ///
     /// If the file has no spans, or a segment isn't where its span says.
-    /// segment by its span (relative to the body). `None` if the file has
-    /// no spans or a segment with a span isn't where it says.
     pub fn new(preamble: &str, body: &str, postamble: &str, segments: &[Segment], spans: &[Option<(usize, usize)>]) -> Result<Self, String> {
         let tree = Tree::parse(&format!("{preamble}{body}{postamble}"))?;
         Self::on(tree, preamble.len(), postamble.len(), segments, spans)

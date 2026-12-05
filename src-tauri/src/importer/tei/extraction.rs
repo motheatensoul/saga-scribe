@@ -2,14 +2,14 @@
 //!
 //! [`segments_to_dsl`] writes the shorthand of an imported document from its
 //! segments, which the document tree's projection makes
-//! ([`crate::document::project_body`]); [`join_written_words`] is the rule for
+//! ([`crate::document::project_body_with`]); [`join_written_words`] is the rule for
 //! the written words within one `<w>`.
 
 use crate::importer::tei::segments::Segment;
 
 /// Joins the written words of one `<w>` with `~` (compound join), so the DSL
 /// reads them as one word, as the XML does: `þo at` → `þo~at`. Whitespace
-/// inside constructs (`.abbr[…]{…}`, `^{…}`, `<…>`) is left alone, and
+/// inside constructs (`{…=…}`, `^{…}`, `<…>`) is left alone, and
 /// whitespace after a continued break (`to~//5 þings`) is dropped.
 pub fn join_written_words(dsl: &str) -> String {
     let mut out = String::with_capacity(dsl.len());
@@ -76,7 +76,7 @@ fn glued(previous: &str, next: &str) -> bool {
     let second = next.chars().nth(1);
     let construct = match next.chars().next() {
         Some('?') => second == Some('{'),
-        // `.abbr[`, `.norm{`, …
+        // `.norm{`, `.q{`, …
         Some('.') => second.is_some_and(char::is_alphabetic),
         _ => true,
     };
@@ -100,16 +100,6 @@ fn glued(previous: &str, next: &str) -> bool {
             apart != together
         }
         _ => false,
-    }
-}
-
-/// A break's number in the shorthand: from rules 4 on in braces where the
-/// plain form can't hold it (`//{56r}`).
-fn break_number(n: &str, page: bool, dsl_rules: u32) -> String {
-    if dsl_rules >= 4 {
-        crate::parser::syntax::break_number_dsl(n, page)
-    } else {
-        n.to_string()
     }
 }
 
@@ -146,31 +136,22 @@ fn is_entity_punctuation(dsl: &str) -> bool {
 ///   punctuation (`:middot:`), which is set off by spaces
 /// - Paragraph starts: `.p`, set off by spaces
 /// - Line breaks: newline + `//n` + space
-/// - Page breaks: newline + `///n`; from rules 2 on, a word or punctuation
-///   right after one starts a new line, so the page number doesn't run into it
-/// - Structural elements are skipped (not represented in DSL)
-///
-/// `dsl_rules` is the document's [`DSL_RULES`](super::segments::DSL_RULES) version.
+/// - Page breaks: newline + `///n`; a word or punctuation right after one
+///   starts a new line, so the page number doesn't run into it
+/// - Structural elements are skipped (not represented in DSL), except
+///   markup around tokens that the shorthand shows
+pub fn segments_to_dsl(segments: &[Segment]) -> String {
+    write_segments(segments, None)
+}
+
 /// Whether markup's start is followed by a space around words: a pair, or
 /// markup of a word's text, is inside a word without one (`.corr{a=b}`,
-/// `*{ok}*`, rules 12 and 13).
+/// `*{ok}*`).
 pub(crate) fn spaced_opener(shown: &str) -> bool {
     matches!(shown, ".corr{" | ".trans{" | "*{" | "&{" | "${" | ".c{" | ".damage{" | ".subst{")
 }
 
-pub fn segments_to_dsl(segments: &[Segment], dsl_rules: u32) -> String {
-    write_segments(segments, dsl_rules, None)
-}
-
-/// [`segments_to_dsl`], and where each segment's shorthand is in it (the
-/// words, punctuation, breaks and paragraph starts), by segment ID.
-pub fn segments_to_placed_dsl(segments: &[Segment], dsl_rules: u32) -> (String, Vec<(usize, std::ops::Range<usize>)>) {
-    let mut places = Vec::new();
-    let dsl = write_segments(segments, dsl_rules, Some(&mut places));
-    (dsl, places)
-}
-
-fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut Vec<(usize, std::ops::Range<usize>)>>) -> String {
+fn write_segments(segments: &[Segment], mut places: Option<&mut Vec<(usize, std::ops::Range<usize>)>>) -> String {
     let mut dsl = String::new();
     let place = |places: &mut Option<&mut Vec<(usize, std::ops::Range<usize>)>>, id: usize, range: std::ops::Range<usize>| {
         if let Some(places) = places.as_deref_mut() {
@@ -182,15 +163,12 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
     // The last word or punctuation written, while nothing else follows it
     let mut previous: Option<&str> = None;
 
-    // From rules 3 on, a token written right after another that it would
-    // run into is set apart: a note by a space, others by `|`. After a word
+    // A token written right after another that it would run into is set
+    // apart: a note by a space, others by `|`. After a word
     // continued across a break (`míſ~//2`) a space doesn't end the word, so
     // it is replaced by `|`.
     let separate = |dsl: &mut String, previous: Option<&str>, next: &str| {
         let Some(previous) = previous else { return };
-        if dsl_rules < 3 {
-            return;
-        }
         let spaced = dsl.ends_with(char::is_whitespace);
         if spaced && !ends_with_continued_break(previous) {
             return;
@@ -216,7 +194,7 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
         }
         match segment {
             Segment::Word { dsl_content, .. } => {
-                if last_was_linebreak && dsl_rules >= 2 {
+                if last_was_linebreak {
                     dsl.push('\n');
                 }
                 // Only add space if there was whitespace in the source XML
@@ -234,9 +212,7 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
                     previous = Some(dsl_content);
                 }
             }
-            Segment::Punctuation { dsl_content, .. }
-                if dsl_rules >= 1 && is_entity_punctuation(dsl_content) =>
-            {
+            Segment::Punctuation { dsl_content, .. } if is_entity_punctuation(dsl_content) => {
                 // Set off by spaces: glued to a word it would be part of the word
                 if !dsl.is_empty() && !dsl.ends_with(char::is_whitespace) {
                     dsl.push(' ');
@@ -249,7 +225,7 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
                 previous = Some(dsl_content);
             }
             Segment::Punctuation { dsl_content, .. } => {
-                if last_was_linebreak && dsl_rules >= 2 {
+                if last_was_linebreak {
                     dsl.push('\n');
                 }
                 // After markup's end, glued, it would make the markup part
@@ -269,14 +245,14 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
             Segment::LineBreak { attributes, .. } => {
                 // After a word continued across a break, a break of its own
                 // is set apart (the word would run on across it)
-                if dsl_rules >= 3 && previous.is_some_and(ends_with_continued_break) {
+                if previous.is_some_and(ends_with_continued_break) {
                     dsl.push('|');
                 }
                 // Line break on new line, then continue on same line
                 dsl.push('\n');
                 let at = dsl.len();
                 if let Some(n) = attributes.get("n") {
-                    dsl.push_str(&format!("//{}", break_number(n, false, dsl_rules)));
+                    dsl.push_str(&format!("//{}", crate::parser::syntax::break_number_dsl(n, false)));
                 } else {
                     dsl.push_str("//");
                 }
@@ -287,14 +263,14 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
                 previous = None;
             }
             Segment::PageBreak { attributes, .. } => {
-                if dsl_rules >= 3 && previous.is_some_and(ends_with_continued_break) {
+                if previous.is_some_and(ends_with_continued_break) {
                     dsl.push('|');
                 }
                 // Page break: put on new line, no trailing newline (content follows)
                 dsl.push('\n');
                 let at = dsl.len();
                 if let Some(n) = attributes.get("n") {
-                    dsl.push_str(&format!("///{}", break_number(n, true, dsl_rules)));
+                    dsl.push_str(&format!("///{}", crate::parser::syntax::break_number_dsl(n, true)));
                 } else {
                     dsl.push_str("///");
                 }
@@ -304,14 +280,14 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
                 previous = None;
             }
             // A column break, as a page break; a change of hand set apart
-            Segment::ColumnBreak { attributes, .. } | Segment::HandShift { attributes, .. } if dsl_rules >= 11 => {
+            Segment::ColumnBreak { attributes, .. } | Segment::HandShift { attributes, .. } => {
                 let column = matches!(segment, Segment::ColumnBreak { .. });
                 let text = if column {
                     format!("///c={}", crate::parser::syntax::break_number_dsl(attributes.get("n").map_or("", String::as_str), true))
                 } else {
                     format!(".hs{{{}}}", attributes.get(super::segments::hand_attribute(attributes)).map_or("", String::as_str).replace('\\', "\\\\").replace('{', "\\{").replace('}', "\\}"))
                 };
-                if dsl_rules >= 3 && previous.is_some_and(ends_with_continued_break) {
+                if previous.is_some_and(ends_with_continued_break) {
                     dsl.push('|');
                 }
                 if !dsl.is_empty() && !dsl.ends_with(char::is_whitespace) {
@@ -325,9 +301,6 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
                 pending_space = true;
                 previous = None;
             }
-            Segment::ColumnBreak { .. } | Segment::HandShift { .. } => {
-                // Before rules 11: structure, not shown
-            }
             Segment::Paragraph { .. } => {
                 // Standalone token: always set off by spaces
                 if !dsl.is_empty() && !dsl.ends_with(char::is_whitespace) {
@@ -340,9 +313,9 @@ fn write_segments(segments: &[Segment], dsl_rules: u32, mut places: Option<&mut 
                 pending_space = false;
                 previous = None;
             }
-            // Markup around tokens (rules 10): set apart from the token
+            // Markup around tokens: set apart from the token
             // before its start and after its end, so it isn't inside a word
-            Segment::Structural { shown: Some(shown), .. } if dsl_rules >= 10 => {
+            Segment::Structural { shown: Some(shown), .. } => {
                 if shown.ends_with('{') {
                     if last_was_linebreak {
                         dsl.push('\n');

@@ -585,11 +585,9 @@
                 // Clear annotation history and load annotations
                 annotationHistory.clear();
                 if (project.annotations) {
-                    // New format: load full annotation set
                     sessionLemmaStore.loadSet(project.annotations);
                 } else {
-                    // Legacy format: convert confirmations to annotations
-                    sessionLemmaStore.loadLegacyConfirmations(project.confirmations);
+                    sessionLemmaStore.clear();
                 }
 
                 // Restore template if possible
@@ -629,7 +627,7 @@
                     );
                 }
             } else {
-                // Open plain DSL file (backwards compatibility)
+                // Open a plain shorthand file
                 const file = await openFile(pathStr);
                 editor.setFile(file.path, file.content);
                 editorComponent?.setContent(file.content);
@@ -672,10 +670,6 @@
                 return;
             }
 
-            // Serialize session confirmations (lemma mappings for backward compat)
-            const confirmationsJson = JSON.stringify($lemmaMappings.mappings);
-
-            // Serialize full annotation set (new in v1.2)
             const annotationsJson = JSON.stringify(sessionLemmaStore.getSet());
 
             // Save project archive
@@ -690,7 +684,6 @@
                 path,
                 $editor.content,
                 previewContent,
-                confirmationsJson,
                 template.id,
                 metadataJson,
                 annotationsJson,
@@ -990,7 +983,7 @@
                     errorStore.warning("Import", `Missing normalized form for ${lemmas.missingNormalized} word(s).`);
                 }
                 if (Object.keys(lemmas.confirmations).length > 0) {
-                    annotationStore.loadLegacyConfirmations(lemmas.confirmations);
+                    annotationStore.loadLemmas(lemmas.confirmations);
                 }
                 for (const [wordform, form] of lemmas.inflections) {
                     inflectionStore.addMapping(wordform, form);
