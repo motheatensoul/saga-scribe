@@ -964,14 +964,6 @@
             sessionLemmaStore.clear();
             clearTimeout(compileTimeout);
 
-            if (result.notWellFormed) {
-                errorStore.warning(
-                    "Import",
-                    "The file is not well-formed XML. It was imported as the XML parser repaired it, so check the text where the error is.",
-                    result.notWellFormed,
-                );
-            }
-
             const imported = result.isImportedMode ? result.imported : undefined;
             if (setImportedDocument(imported)) {
                 importProfile = imported?.profile ?? null;

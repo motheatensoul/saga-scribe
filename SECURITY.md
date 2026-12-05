@@ -39,7 +39,7 @@ user chose, data loss, or network access the user didn't ask for. In particular:
 
 - **Imported TEI-XML and plain text**: parsed with libxml2 without network
   access (no external DTDs or entities are fetched). A file that isn't
-  well-formed is imported as libxml2 repairs it, with a warning.
+  well-formed is refused, with the line of its first error.
 - **XSLT stylesheets**: their output is sanitized (DOMPurify) before it is
   displayed, exported or printed, and the app runs under a strict Content
   Security Policy.

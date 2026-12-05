@@ -21,10 +21,6 @@ pub struct ImportReply {
     /// The file's words with their lemmas and levels (imported mode)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<Vec<ImportedWord>>,
-    /// Why the file isn't well-formed XML, if it isn't: libxml2 imported it
-    /// as it repaired it, which the editor tells the user
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub not_well_formed: Option<String>,
 }
 
 /// Import a file and convert it to DSL format, also extracting metadata if available.
@@ -51,14 +47,16 @@ pub async fn import_file(path: String, line_edition: Option<String>, session: St
     .map_err(|e| format!("Import task failed: {}", e))?
 }
 
-/// Imports the file at `path` and stages it in `session`.
+/// Imports the file at `path` and stages it in `session`. XML that isn't
+/// well-formed is refused, saying where the first error is: imported as
+/// libxml2 would repair it, it wouldn't be the file.
 fn import_from_path(path: &str, line_edition: Option<Option<String>>, session: &ImportedSession) -> Result<ImportReply, String> {
     let (content, extension) = read_import(path)?;
-    let mut reply = stage(import_content(&content, &extension, line_edition)?, session)?;
     if is_xml(&extension) {
-        reply.not_well_formed = crate::xml::check_well_formed(&content).err();
+        crate::xml::check_well_formed(&content)
+            .map_err(|e| format!("The file isn't well-formed XML, so it wasn't imported. Fix it and import it again ({e})"))?;
     }
-    Ok(reply)
+    stage(import_content(&content, &extension, line_edition)?, session)
 }
 
 /// Stages an imported document in `session` and replies with what the
@@ -79,7 +77,7 @@ pub(crate) fn stage(result: ImportResult, session: &ImportedSession) -> Result<I
         }
         _ => (None, None),
     };
-    Ok(ImportReply { dsl, metadata, is_imported_mode: imported.is_some(), imported, words, not_well_formed: None })
+    Ok(ImportReply { dsl, metadata, is_imported_mode: imported.is_some(), imported, words })
 }
 
 /// Makes a new document's file: `xml` (compiled once from the template and
@@ -178,20 +176,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_file_that_is_not_well_formed_is_imported_and_said_to_be_so() {
+    fn a_file_that_is_not_well_formed_is_refused_with_its_line() {
         let dir = std::env::temp_dir().join(format!("saga-scribe-import-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("broken.xml");
-        fs::write(&path, "<TEI><text><body><p><w>ok</w> <w>broken</p></body></text></TEI>").unwrap();
+        fs::write(&path, "<TEI><text><body>\n<p><w>ok</w> <w>broken</p></body></text></TEI>").unwrap();
         let session = ImportedSession::default();
 
-        let reply = import_from_path(path.to_str().unwrap(), None, &session).unwrap();
-        assert!(reply.dsl.contains("ok"));
-        assert!(reply.not_well_formed.is_some());
+        let error = import_from_path(path.to_str().unwrap(), None, &session).unwrap_err();
+        assert!(error.contains("line 2"), "{error}");
 
         fs::write(&path, "<TEI><text><body><p><w>ok</w></p></body></text></TEI>").unwrap();
         let reply = import_from_path(path.to_str().unwrap(), None, &session).unwrap();
-        assert_eq!(reply.not_well_formed, None);
+        assert!(reply.dsl.contains("ok"));
         fs::remove_dir_all(&dir).ok();
     }
 }

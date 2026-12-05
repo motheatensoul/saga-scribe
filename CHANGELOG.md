@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **XML that isn't well-formed is refused on import**, with the line and column of the first error; it used to be imported as libxml2 repaired it, with a warning, which could move or drop markup unnoticed
 - **Markup inside a word goes on the levels the file has it on**: `*{A}*nnat` used to put `<hi>` on all three MENOTA levels, the normalized one included; it now goes on the levels the file has that markup on (read from the file when it is opened), and always on the level the shorthand shows, the normalized level getting the text (a pair's second half). In new documents and for markup a file doesn't have yet, that is the facsimile and diplomatic levels. Markup typed on an existing word of an imported file (`ok` to `*{o}*k`) now also reaches its diplomatic level; it used to stay on the facsimile level only
 - **A word typed in an imported file's shorthand can have its XML set right away** in the word panel's XML tab; it used to need the project saved and opened again
 - **Words added since a file was opened keep their identity** when a compile can't follow the editor's changes: the shorthand is then compared with the last compile's instead of the file as opened, so such words keep the attributes given to their markup

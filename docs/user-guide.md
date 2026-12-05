@@ -596,10 +596,10 @@ shorthand then shows the line breaks of one of them as `//n`, the manuscript's i
 one; the others are kept in the file as they are. **Lineations** in the same dialog
 chooses another one, or all of them; changing it imports the file again.
 
-A file that isn't well-formed XML (an unclosed element, say) is still imported, as the XML
-parser repairs it, but the [log](#logs-and-reporting-problems) shows a warning with the parser's first error and
-its line. Check the text around that line: the repair may have moved or dropped markup
-there.
+A file that isn't well-formed XML (an unclosed element, say) isn't imported: the error
+says the line and column of the XML parser's first error. Fix the file there and import
+it again. (Imported as the parser would repair it, the file could lose or move markup
+without anyone noticing.)
 
 Each word, numeral and punctuation mark of the file is one word of the shorthand, so that
 Saga-Scribe knows which element an edit belongs to. Where the file has two of them with

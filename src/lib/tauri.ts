@@ -271,8 +271,6 @@ export interface ImportResult {
   words?: ImportedWord[];
   /** Indicates imported mode for round-trip fidelity */
   isImportedMode?: boolean;
-  /** Why the file isn't well-formed XML, if it isn't (it was imported as libxml2 repaired it) */
-  notWellFormed?: string;
 }
 
 /**
