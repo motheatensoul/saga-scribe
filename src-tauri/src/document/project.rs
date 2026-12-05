@@ -343,6 +343,44 @@ enum Shown {
 }
 
 /// Text in `[…]` with `]` and `\` escaped.
+/// `dsl` with each run of whitespace outside its constructs written `\ `:
+/// supplied text inside a word (`<hætt\ til>`), which with whitespace in it
+/// would go around words.
+fn escape_top_level_whitespace(dsl: &str) -> std::borrow::Cow<'_, str> {
+    if !dsl.contains(char::is_whitespace) {
+        return std::borrow::Cow::Borrowed(dsl);
+    }
+    let mut out = String::with_capacity(dsl.len() + 2);
+    let mut depth = 0usize;
+    let mut chars = dsl.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                out.push(c);
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                }
+            }
+            '{' | '[' | '<' => {
+                depth += 1;
+                out.push(c);
+            }
+            '}' | ']' | '>' => {
+                depth = depth.saturating_sub(1);
+                out.push(c);
+            }
+            c if c.is_whitespace() && depth == 0 => {
+                while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                    chars.next();
+                }
+                out.push_str("\\ ");
+            }
+            c => out.push(c),
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
 /// Supplied text around words (`dsl`, its content): `<…>` with whitespace
 /// in it, which a single word gets before it (`< ok>`).
 fn supplied_around_dsl(dsl: &str) -> String {
@@ -510,10 +548,13 @@ impl Projector<'_> {
                         self.push_inline(id, &dsl);
                     }
                     // Around tokens: `<ok maþr>`, `< ok>`, its words segments of their own
-                    "supplied" if self.has_element_children(id) && self.markup_of(id).is_some() => {
-                        let spaced = self.tree.children(id).iter().any(|&c| matches!(self.tree.kind(c), NodeKind::Text(t) if t.contains(char::is_whitespace)));
-                        let open = if spaced { "<" } else { "< " };
-                        self.emit_tags(id, Some(open.to_string()), Some(">".to_string()));
+                    // (`< ok>`: the space is the shorthand's, `segments_to_dsl`)
+                    "supplied"
+                        if self.markup_of(id).is_some()
+                            && !self.text_content(id).trim().is_empty()
+                            && (self.has_element_children(id) || self.text_content(id).contains(char::is_whitespace)) =>
+                    {
+                        self.emit_tags(id, Some("<".to_string()), Some(">".to_string()));
                     }
                     "supplied" => {
                         let mut content = String::new();
@@ -1485,8 +1526,15 @@ impl Projector<'_> {
                             if has_children && !self.in_token_or_construct(c) {
                                 out.push_str(&supplied_around_dsl(trimmed));
                             } else {
+                                // (A note's text is prose, not shorthand)
+                                let in_note = std::iter::successors(self.tree.parent(c), |&p| self.tree.parent(p))
+                                    .any(|p| self.is_element(p) && self.local(p) == "note");
                                 out.push('<');
-                                out.push_str(trimmed);
+                                if in_note {
+                                    out.push_str(trimmed);
+                                } else {
+                                    out.push_str(&escape_top_level_whitespace(trimmed));
+                                }
                                 out.push('>');
                             }
                         }

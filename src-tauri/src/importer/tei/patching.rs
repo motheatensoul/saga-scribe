@@ -1302,7 +1302,7 @@ fn separate_markup_edits(segments: &[Segment], patches: &[PatchOperation]) -> Ve
             continue;
         };
         let was = markup.get(segment_id).copied();
-        let chunks: Vec<&str> = new_dsl.split(' ').collect();
+        let chunks = split_tokens(new_dsl);
         let has_markup = chunks.iter().any(|c| markup_token(c).is_some());
         if was.is_none() && !has_markup {
             out.push(patch.clone());
@@ -1347,6 +1347,28 @@ fn separate_markup_edits(segments: &[Segment], patches: &[PatchOperation]) -> Ve
         }
     }
     out
+}
+
+/// `dsl` (a modified segment's tokens) split at its spaces, but not those
+/// inside braces or brackets (a note, `^{k < g}`) or escaped.
+fn split_tokens(dsl: &str) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let (mut depth, mut start, mut escaped) = (0usize, 0, false);
+    for (i, c) in dsl.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = depth.saturating_sub(1),
+            ' ' if depth == 0 => {
+                chunks.push(&dsl[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    chunks.push(&dsl[start..]);
+    chunks
 }
 
 /// Checks that markup edits are ones the tree can take: a start and end

@@ -1590,3 +1590,9 @@ fn test_a_page_number_that_reads_as_a_column_break_is_braced() {
     let xml = squash(&compile_plain("///{c=2} a").unwrap());
     assert!(xml.starts_with("<pb n=\"c=2\"/>"), "{xml}");
 }
+
+#[test]
+fn test_supplied_text_with_an_escaped_space_is_inside_a_word() {
+    let xml = squash(&compile_plain("<hætt\\ til>").unwrap());
+    assert_eq!(xml, "<w><supplied>hætt til</supplied></w>");
+}

@@ -151,6 +151,36 @@ pub(crate) fn spaced_opener(shown: &str) -> bool {
     matches!(shown, ".corr{" | ".trans{" | "*{" | "&{" | "${" | ".c{" | ".damage{" | ".subst{")
 }
 
+/// Whether markup that `segments` follow, up to its end, has whitespace in
+/// it: supplied text around words without any gets a space after its `<`
+/// (`< ok>`), which `<ok>` inside a word doesn't have.
+fn spaced_inside(segments: &[Segment]) -> bool {
+    let mut depth = 1;
+    // Whitespace counts between two tokens, not at the edges
+    let (mut token, mut space) = (false, false);
+    for segment in segments {
+        match segment {
+            Segment::Structural { shown: Some(shown), .. } if shown == "=" => {}
+            Segment::Structural { shown: Some(shown), .. } if shown.ends_with('{') || shown.starts_with('<') => depth += 1,
+            Segment::Structural { shown: Some(_), .. } => {
+                depth -= 1;
+                if depth == 0 {
+                    return false;
+                }
+            }
+            Segment::Structural { .. } => {}
+            Segment::Whitespace { content, .. } => space |= token && content.contains(char::is_whitespace),
+            _ => {
+                if space {
+                    return true;
+                }
+                token = true;
+            }
+        }
+    }
+    false
+}
+
 fn write_segments(segments: &[Segment], mut places: Option<&mut Vec<(usize, std::ops::Range<usize>)>>) -> String {
     let mut dsl = String::new();
     let place = |places: &mut Option<&mut Vec<(usize, std::ops::Range<usize>)>>, id: usize, range: std::ops::Range<usize>| {
@@ -187,7 +217,7 @@ fn write_segments(segments: &[Segment], mut places: Option<&mut Vec<(usize, std:
 
     // Right after markup's end (`}`, `}*`), whitespace aside
     let mut after_markup_end = false;
-    for segment in segments {
+    for (index, segment) in segments.iter().enumerate() {
         let markup_end = after_markup_end && !matches!(segment, Segment::Whitespace { .. } | Segment::Structural { shown: None, .. });
         if !matches!(segment, Segment::Whitespace { .. } | Segment::Structural { shown: None, .. }) {
             after_markup_end = false;
@@ -342,7 +372,7 @@ fn write_segments(segments: &[Segment], mut places: Option<&mut Vec<(usize, std:
                 // A pair or markup of a word's text around words has a space
                 // in it: without, it would be inside a word (`.corr{a=b}`,
                 // `*{ok}*`, rules 12 and 13)
-                if spaced_opener(shown) {
+                if spaced_opener(shown) || (shown == "<" && !spaced_inside(&segments[index + 1..])) {
                     dsl.push(' ');
                 }
                 last_was_linebreak = false;

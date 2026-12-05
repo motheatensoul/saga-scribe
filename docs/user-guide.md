@@ -134,6 +134,8 @@ Supplied text with a space in it, standing on its own, goes around the words in 
 `<ok maþr>` is `<supplied><w>ok</w> <w>maþr</w></supplied>`, and `< ok>` (a space after `<`)
 is one whole word supplied. Without a space, or attached to letters, it is inside the word:
 `<ok>` is `<w><supplied>ok</supplied></w>`, `kæn<n>a` is `<w>kæn<supplied>n</supplied>a</w>`.
+A space inside one word's supplied text is escaped: `<hætt\ til>` is
+`<w><supplied>hætt til</supplied></w>`.
 In imported files, supplied text around words is shown the same way; typed, it wraps the
 words, and deleting its `<` and `>` leaves them as they are. (`.supplied{…}`, which this
 used to be written as, is now markup like any element's.)

@@ -255,6 +255,19 @@ pub fn unescape(content: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(out)
 }
 
+/// Whether `text` has whitespace that isn't escaped (`hætt\ til` has none).
+fn has_unescaped_whitespace(text: &str) -> bool {
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            chars.next();
+        } else if c.is_whitespace() {
+            return true;
+        }
+    }
+    false
+}
+
 /// Markup that, without spaces in it, is inside a word even on its own.
 pub const INSIDE_WORDS: &[&str] = &["hi", "c", "seg", "surplus", "damage", "subst"];
 
@@ -452,7 +465,7 @@ impl<'a> Parser<'a> {
                     // Nesting (`<ok <tveir> menn>`)
                     let result = self.consume_bracketed('>').and_then(|content| {
                         // With whitespace in it, around words: `<ok maþr>`, `< ok>`
-                        if self.src[content.clone()].contains(char::is_whitespace) && !self.glued(start, self.pos) {
+                        if has_unescaped_whitespace(&self.src[content.clone()]) && !self.glued(start, self.pos) {
                             let markup = Markup {
                                 name: "supplied".to_string(),
                                 attributes: Vec::new(),
