@@ -80,6 +80,18 @@
         <display_length compare="ge">800</display_length>
     </requires>
     <releases>
+        <release version="0.8.0" date="2026-12-06" type="stable">
+            <url>https://github.com/motheatensoul/saga-scribe/releases/tag/v0.8.0</url>
+            <description>
+                <p>
+                    Extension of shorthand to cover most tags used in the MENOTA corpus.
+                    Expansion of word-editing panel to include most XML attributes and exact control
+                    over transcription levels.
+                    Overhaul of project format.
+                </p>
+            </description>
+        </release>
+
         <release version="0.7.0" date="2026-10-31" type="stable">
             <url>https://github.com/motheatensoul/saga-scribe/releases/tag/v0.7.0</url>
             <description>
