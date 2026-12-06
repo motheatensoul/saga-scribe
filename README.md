@@ -23,7 +23,8 @@ specific to any language.
 
 **Status:** beta, version 0.8.0. Saga-Scribe is usable for full-length manuscripts, but
 features and the interface may still change between versions. Projects saved with older
-versions remain loadable. Please [report problems to the issue tracker](https://github.com/motheatensoul/saga-scribe/issues).
+versions remain loadable, but might change shape on import. Please keep regular backups when importing files from previous versions.
+Please [report problems to the issue tracker](https://github.com/motheatensoul/saga-scribe/issues).
 
 ![Saga-Scribe with a manuscript open: the shorthand on the left, the reading text on the right](docs/screenshots/transcription.png)
 
@@ -96,9 +97,7 @@ about 2,000 of them is included, and they are displayed in the
 
 ### Existing TEI files
 
-TEI-XML files can be opened and edited in the shorthand. When such a file is saved, only
-the passages that were edited are rewritten; the rest of the file, including markup the
-shorthand cannot express, is preserved byte for byte.
+You can import existing TEI files and save them as projects, which be re-exported into TEI-XML if you wish. Imported XML-files are never written to, unless you choose to overwrite them on export, which is not recommended without a diff-check.
 
 ## Getting started
 
@@ -173,26 +172,41 @@ Press **F1** in the app for the shorthand reference and keyboard shortcuts. The
 
 ## Building from source
 
-You need [bun](https://bun.sh/), [Rust](https://rustup.rs/) (with rustup, the pinned
-toolchain in `rust-toolchain.toml` is installed automatically) and the system libraries
-Tauri needs ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)), plus libxml2:
+This project uses a [nix flake](https://wiki.nixos.org/wiki/Flakes) to provide a stable development environment. 
+Please install the nix package manager and nix-daemon based on your operating system/Linux distro:
 
-- **Debian/Ubuntu:**
-  `sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxml2-dev`
-- **macOS:** `brew install libxml2`, then
-  `export PKG_CONFIG_PATH="$(brew --prefix libxml2)/lib/pkgconfig"`
-- **Windows:** libxml2 via vcpkg, as in
-  [`.github/actions/setup-libxml2-windows`](.github/actions/setup-libxml2-windows/action.yml)
+### Linux
+
+**Arch**: `$ sudo pacman -S nix`
+**Fedora/RHEL-based**: `$ sudo dnf install nix nix-daemon`
+**Others**: `$ curl -L https://nixos.org/nix/install | sh -s -- --daemon`
+
+If you installed from package, please also enable the nix-daemon: `$ sudo systemctl enable --now nix-daemon`
+
+### Windows
+
+Please [install WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) and select a distro. If not Arch or Fedora:
+`$ curl -L https://nixos.org/nix/install | sh -s -- --no-daemon`
+
+### MacOS
+
+`$ curl -L https://nixos.org/nix/install | sh`
+
+After installing, you will need to find your nix.conf file (e.g. under Arch at `/etc/nix/nix.conf`) and add
+`experimental-features = nix-command flakes` to it.
+Restart the daemon to enable this change.
 
 Then:
 
 ```bash
 git clone https://github.com/motheatensoul/saga-scribe
 cd saga-scribe
+nix develop
 bun install
 bun run tauri dev      # run the app in development mode
 bun run tauri build    # build installers into src-tauri/target/release/bundle/
 ```
+The flake will download and sandbox all the necessary packages.
 
 To build the Flatpak, run `flatpak/build-flatpak.sh`. It compiles the app inside the GNOME
 SDK rather than on your system.
@@ -204,16 +218,10 @@ bun run test        # frontend (Vitest) and Rust tests
 bun run check:all   # svelte-check and cargo clippy
 ```
 
-The recommended development environment is [Nix](https://nixos.org/) (with flakes
-enabled): `nix develop` gives a shell with bun, the pinned Rust toolchain and the system
-libraries, on Linux and Apple Silicon macOS. Run `bun install` and the commands above in
-it, or one at a time with `nix develop -c bun run check:all`. Without Nix, install the
-prerequisites listed above yourself.
-
 Saga-Scribe is written in Svelte 5 and TypeScript (frontend, with CodeMirror 6 as the
 editor) and Rust (the shorthand compiler, TEI import and everything else on the backend),
 using Tauri 2. See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and
-conventions.
+conventions. Note that as soon as Tauri 3 reaches stability, the project will migrate to version 3.
 
 ## Contributing
 
