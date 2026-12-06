@@ -22,8 +22,6 @@ pub enum Node {
     LineBreak(Option<String>),
     /// Page break: ///n where n is the page number
     PageBreak(String),
-    /// Abbreviation with expansion: .abbr[abbr]{expansion}
-    Abbreviation { abbr: String, expansion: String },
     /// An abbreviation mark and its expansion, inside a word:
     /// `{mark=expansion}` (MENOTA's `<am>` on the facsimile level and `<ex>`
     /// on the diplomatic one); `mark` may be empty (`{=n}`)
@@ -40,8 +38,6 @@ pub enum Node {
     },
     /// Supplied text (standalone): <text>
     Supplied(String),
-    /// Supplied block wrapper: .supplied{text}
-    SuppliedBlock(String),
     /// Deletion: -{text}-
     Deletion(String),
     /// Addition: +{text}+

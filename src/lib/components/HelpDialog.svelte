@@ -99,9 +99,9 @@
             desc: "Abbreviation with the store's expansion",
         },
         {
-            syntax: ".abbr[d.]{deus}",
-            output: "<choice><abbr>d.</abbr><expan>deus</expan></choice>",
-            desc: "Whole-word abbreviation (older form)",
+            syntax: "{kgr=konungr}",
+            output: "<am>kgr</am> / <ex>konungr</ex>",
+            desc: "Whole-word abbreviation",
         },
         {
             syntax: "[...]",
@@ -122,6 +122,11 @@
             syntax: "<text>",
             output: "<supplied>text</supplied>",
             desc: "Supplied text (may contain shorthand)",
+        },
+        {
+            syntax: "<tveir menn>",
+            output: "<supplied><w>tveir</w> <w>menn</w></supplied>",
+            desc: "Supplied text over several words (a space in it; one word: < ok>)",
         },
         { syntax: "-{text}-", output: "<del>text</del>", desc: "Deletion (may contain shorthand)" },
         { syntax: "+{text}+", output: "<add>text</add>", desc: "Addition (may contain shorthand)" },

@@ -1,6 +1,6 @@
 //! The shorthand view of a tree (step 2 of `docs/DOCUMENT_MODEL.md`).
 //!
-//! [`project_body`] turns the `<body>` of a [`Tree`] into the segments the
+//! [`project_body_with`] turns the `<body>` of a [`Tree`] into the segments the
 //! patcher works with, and records which tree node each segment comes from.
 //! `segments_to_dsl` writes the shorthand from the segments. Its rules began
 //! as the old extractor's on libxml2's tree; since DSL rules 3 every word,
@@ -78,12 +78,28 @@ fn split_letters(dsl: &str, n: usize) -> (&str, &str) {
 
 /// A whole abbreviated word, `<abbr>` and `<expan>` (or the facs and dipl
 /// text of one whose marks can't be placed): `{kgs=konungs}`, DSL rules 16.
-/// `.abbr[…]{…}` only where the braces can't hold it (markup or a space in
-/// the mark).
+/// Both sides are shorthand, so markup in a mark is written as such
+/// (`{?{:asup:}?=ra}`); an `=` in the mark that isn't inside markup is
+/// escaped, as the first one ends it.
 fn abbreviation_dsl(abbr: &str, expan: &str) -> String {
-    let fits = !abbr.contains(['{', '}', '=', '[', ']', '<', '>', '~', '/']) && !abbr.contains(char::is_whitespace)
-        && !expan.contains(['{', '}', '[', ']', '<', '>', '~', '/']) && !expan.contains(char::is_whitespace);
-    if fits { format!("{{{abbr}={expan}}}") } else { format!(".abbr[{abbr}]{{{expan}}}") }
+    let mut mark = String::with_capacity(abbr.len());
+    let mut depth = 0usize;
+    let mut chars = abbr.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                mark.push(c);
+                mark.extend(chars.next());
+                continue;
+            }
+            '{' | '[' | '<' => depth += 1,
+            '}' | ']' | '>' => depth = depth.saturating_sub(1),
+            '=' if depth == 0 => mark.push('\\'),
+            _ => {}
+        }
+        mark.push(c);
+    }
+    format!("{{{mark}={expan}}}")
 }
 
 /// The markers around `<am>` and `<ex>` while a word's levels are read for
@@ -126,7 +142,7 @@ fn escape_dsl(text: &str, context: TextContext) -> String {
                     )
             }
             TextContext::Numeral | TextContext::Inline => {
-                // `.p` standalone is a paragraph; `.abbr[` and the like have
+                // `.p` standalone is a paragraph; `.q{` and the like have
                 // their bracket escaped
                 let paragraph = c == '.' && next == Some('p') && chars.get(i + 2).is_none_or(|c| c.is_whitespace());
                 double_slash
@@ -201,13 +217,11 @@ fn escape_after_first(dsl: &str) -> String {
     out
 }
 
-/// The segments of a body, the tree node of each (`None` for a word that is
-/// part of a text node, and for whitespace), and where each editable segment
-/// is in the body's text (`None` if the tree has no spans).
+/// The segments of a body, and where each editable segment is in the body's
+/// text (`None` if the tree has no spans).
 #[derive(Debug)]
 pub struct Projection {
     pub segments: Vec<Segment>,
-    pub nodes: Vec<Option<NodeId>>,
     pub spans: Option<SourceSpans>,
 }
 
@@ -247,14 +261,10 @@ pub fn find_body(tree: &Tree) -> Option<NodeId> {
     })
 }
 
-/// Projects the element `body` (the TEI `<body>`) to segments.
-pub fn project_body(tree: &Tree, body: NodeId) -> Projection {
-    project_body_with(tree, body, None)
-}
-
-/// [`project_body`], showing only the line breaks of `line_edition` (and
-/// those without an edition) when there is one: the others are kept as
-/// structure the shorthand doesn't show (DSL rules 6).
+/// Projects the element `body` (the TEI `<body>`) to segments, showing only
+/// the line breaks of `line_edition` (and those without an edition) when
+/// there is one: the others are kept as structure the shorthand doesn't
+/// show.
 pub fn project_body_with(tree: &Tree, body: NodeId, line_edition: Option<&str>) -> Projection {
     let mut next = vec![None; tree.capacity()];
     let mut prev = vec![None; tree.capacity()];
@@ -279,12 +289,11 @@ pub fn project_body_with(tree: &Tree, body: NodeId, line_edition: Option<&str>) 
         inline_markup: std::cell::Cell::new(true),
         wrote_inline: std::cell::Cell::new(false),
         segments: Vec::new(),
-        nodes: Vec::new(),
         spans: Vec::new(),
     };
     projector.process_node(body);
     let spans = projector.body_start.map(|_| projector.spans);
-    Projection { segments: projector.segments, nodes: projector.nodes, spans }
+    Projection { segments: projector.segments, spans }
 }
 
 struct Projector<'a> {
@@ -307,7 +316,6 @@ struct Projector<'a> {
     /// Markup inside a word was written since this was last cleared
     wrote_inline: std::cell::Cell<bool>,
     segments: Vec<Segment>,
-    nodes: Vec<Option<NodeId>>,
     spans: Vec<Option<(usize, usize)>>,
 }
 
@@ -323,7 +331,7 @@ const SHOWN_AROUND: &[&str] = &[
 /// and no paragraph).
 pub(crate) fn shown_around(name: &str) -> bool {
     SHOWN_AROUND.contains(&name)
-        || matches!(name, "hi" | "seg" | "surplus" | "persName" | "forename" | "placeName" | "rdg" | "corr")
+        || matches!(name, "hi" | "seg" | "surplus" | "persName" | "forename" | "placeName" | "rdg" | "corr" | "supplied")
 }
 
 /// How the shorthand shows an element around tokens.
@@ -335,6 +343,54 @@ enum Shown {
 }
 
 /// Text in `[…]` with `]` and `\` escaped.
+/// `dsl` with each run of whitespace outside its constructs written `\ `:
+/// supplied text inside a word (`<hætt\ til>`), which with whitespace in it
+/// would go around words.
+fn escape_top_level_whitespace(dsl: &str) -> std::borrow::Cow<'_, str> {
+    if !dsl.contains(char::is_whitespace) {
+        return std::borrow::Cow::Borrowed(dsl);
+    }
+    let mut out = String::with_capacity(dsl.len() + 2);
+    let mut depth = 0usize;
+    let mut chars = dsl.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                out.push(c);
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                }
+            }
+            '{' | '[' | '<' => {
+                depth += 1;
+                out.push(c);
+            }
+            '}' | ']' | '>' => {
+                depth = depth.saturating_sub(1);
+                out.push(c);
+            }
+            c if c.is_whitespace() && depth == 0 => {
+                while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                    chars.next();
+                }
+                out.push_str("\\ ");
+            }
+            c => out.push(c),
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// Supplied text around words (`dsl`, its content): `<…>` with whitespace
+/// in it, which a single word gets before it (`< ok>`).
+fn supplied_around_dsl(dsl: &str) -> String {
+    if dsl.contains(char::is_whitespace) {
+        format!("<{dsl}>")
+    } else {
+        format!("< {dsl}>")
+    }
+}
+
 fn escape_brackets(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -428,9 +484,8 @@ impl Projector<'_> {
         self.relative(self.tree.span(id)?)
     }
 
-    fn push(&mut self, segment: Segment, node: Option<NodeId>, span: Option<(usize, usize)>) {
+    fn push(&mut self, segment: Segment, span: Option<(usize, usize)>) {
         self.segments.push(segment);
-        self.nodes.push(node);
         self.spans.push(span);
     }
 
@@ -449,11 +504,11 @@ impl Projector<'_> {
                 match local.as_str() {
                     "w" => {
                         let segment = self.extract_word(id);
-                        self.push(segment, Some(id), self.element_span(id));
+                        self.push(segment, self.element_span(id));
                     }
                     "pc" => {
                         let segment = self.extract_punctuation(id);
-                        self.push(segment, Some(id), self.element_span(id));
+                        self.push(segment, self.element_span(id));
                     }
                     "num" if self.is_numeral(id) => {
                         let mut lb = false;
@@ -465,7 +520,7 @@ impl Projector<'_> {
                             dsl_content,
                             has_inline_lb: lb,
                         };
-                        self.push(segment, Some(id), self.element_span(id));
+                        self.push(segment, self.element_span(id));
                     }
                     "lb" if self.is_hidden_break(id) => self.emit_structural(id),
                     "lb" | "pb" | "cb" | "handShift" => {
@@ -477,7 +532,7 @@ impl Projector<'_> {
                             "cb" => Segment::ColumnBreak { id: id_, attributes },
                             _ => Segment::HandShift { id: id_, attributes },
                         };
-                        self.push(segment, Some(id), self.element_span(id));
+                        self.push(segment, self.element_span(id));
                     }
                     "choice" if matches!(self.markup_of(id), Some(Shown::Pair { .. })) => {
                         if let Some(Shown::Pair { open, first, middle, second, close }) = self.markup_of(id) {
@@ -486,11 +541,20 @@ impl Projector<'_> {
                     }
                     "choice" => {
                         let segment = self.extract_choice(id);
-                        self.push(segment, Some(id), self.element_span(id));
+                        self.push(segment, self.element_span(id));
                     }
                     "gap" => {
                         let dsl = self.gap_dsl(id, None);
                         self.push_inline(id, &dsl);
+                    }
+                    // Around tokens: `<ok maþr>`, `< ok>`, its words segments of their own
+                    // (`< ok>`: the space is the shorthand's, `segments_to_dsl`)
+                    "supplied"
+                        if self.markup_of(id).is_some()
+                            && !self.text_content(id).trim().is_empty()
+                            && (self.has_element_children(id) || self.text_content(id).contains(char::is_whitespace)) =>
+                    {
+                        self.emit_tags(id, Some("<".to_string()), Some(">".to_string()));
                     }
                     "supplied" => {
                         let mut content = String::new();
@@ -501,7 +565,7 @@ impl Projector<'_> {
                             if trimmed.is_empty() {
                                 self.emit_structural(id);
                             } else {
-                                let dsl = format!(".supplied{{{}}}", trimmed);
+                                let dsl = supplied_around_dsl(trimmed);
                                 self.push_inline(id, &dsl);
                             }
                         } else {
@@ -560,7 +624,7 @@ impl Projector<'_> {
             NodeKind::Text(content) => self.process_text(id, content),
             NodeKind::Comment(text) => {
                 let segment = Segment::Structural { id: self.next_id(), xml: format!("<!--{}-->", text), shown: None };
-                self.push(segment, Some(id), None);
+                self.push(segment, None);
             }
             _ => {}
         }
@@ -576,7 +640,7 @@ impl Projector<'_> {
         });
         if content.trim().is_empty() {
             let segment = Segment::Whitespace { id: self.next_id(), content: content.to_string() };
-            self.push(segment, None, None);
+            self.push(segment, None);
             return;
         }
         let mut word = String::new();
@@ -593,7 +657,7 @@ impl Projector<'_> {
             } else {
                 if !space.is_empty() {
                     let segment = Segment::Whitespace { id: self.next_id(), content: std::mem::take(&mut space) };
-                    self.push(segment, None, None);
+                    self.push(segment, None);
                 }
                 if word.is_empty() {
                     word_start = i;
@@ -607,7 +671,7 @@ impl Projector<'_> {
         }
         if !space.is_empty() {
             let segment = Segment::Whitespace { id: self.next_id(), content: space };
-            self.push(segment, None, None);
+            self.push(segment, None);
         }
     }
 
@@ -632,7 +696,7 @@ impl Projector<'_> {
             },
             has_inline_lb: false,
         };
-        self.push(segment, None, span);
+        self.push(segment, span);
     }
 
     /// An inline element (gap, supplied, del, …) as a word with this shorthand.
@@ -644,7 +708,7 @@ impl Projector<'_> {
             dsl_content: dsl.to_string(),
             has_inline_lb: false,
         };
-        self.push(segment, Some(id), self.element_span(id));
+        self.push(segment, self.element_span(id));
     }
 
     fn open_tag(&self, id: NodeId) -> String {
@@ -672,14 +736,14 @@ impl Projector<'_> {
         } else {
             Segment::Structural { id: self.next_id(), xml, shown: open }
         };
-        self.push(start, Some(id), open_span);
+        self.push(start, open_span);
         for child in self.tree.children(id).to_vec() {
             self.process_node(child);
         }
         let close_span = tags.and_then(|(_, close)| self.relative(close));
         let name = &self.tree.element(id).expect("an element").name;
         let end = Segment::Structural { id: self.next_id(), xml: format!("</{}>", name), shown: close };
-        self.push(end, Some(id), close_span);
+        self.push(end, close_span);
     }
 
     /// A pair in a `<choice>` (`<sic>`, `<corr>`): `.corr{` on the choice's
@@ -688,7 +752,7 @@ impl Projector<'_> {
         let tags = self.tree.tags(id);
         let open_span = tags.as_ref().and_then(|(open, _)| self.relative(open.clone()));
         let xml = self.open_tag(id);
-        self.push(Segment::Structural { id: self.next_id(), xml, shown: Some(open) }, Some(id), open_span);
+        self.push(Segment::Structural { id: self.next_id(), xml, shown: Some(open) }, open_span);
         for child in self.tree.children(id).to_vec() {
             if child == first {
                 self.emit_tags(child, None, Some(middle.clone()));
@@ -701,7 +765,7 @@ impl Projector<'_> {
         let close_span = tags.and_then(|(_, close)| self.relative(close));
         let name = &self.tree.element(id).expect("an element").name;
         let end = Segment::Structural { id: self.next_id(), xml: format!("</{}>", name), shown: Some(close) };
-        self.push(end, Some(id), close_span);
+        self.push(end, close_span);
     }
 
     /// How the shorthand shows element `id` around the tokens in it, if it
@@ -736,6 +800,7 @@ impl Projector<'_> {
         }
         let (open, close) = match local {
             "hi" => ("*{".to_string(), "}*"),
+            "supplied" => ("<".to_string(), ">"),
             "seg" => ("&{".to_string(), "}"),
             "surplus" => ("${".to_string(), "}"),
             "persName" => (".psname{".to_string(), "}"),
@@ -930,7 +995,7 @@ impl Projector<'_> {
     /// The shorthand follows the facsimile text; where the diplomatic level
     /// has other letterforms (`ꝼ` and `f`), they stay as the file has them
     /// (DSL rules 9). `None` if the word has neither, or its marks and
-    /// expansions don't pair up (then the whole word is `.abbr[…]{…}`).
+    /// expansions don't pair up (then the whole word is `{facs=dipl}`).
     fn inline_abbreviations(&self, id: NodeId, lb: &mut bool) -> Option<String> {
         let facs = self.find_descendant(id, "facs");
         let dipl = self.find_descendant(id, "dipl");
@@ -1457,13 +1522,19 @@ impl Projector<'_> {
                         }
                         let trimmed = inner.trim();
                         if !trimmed.is_empty() {
-                            // In a word, supplied text with markup is `<…>`
-                            // too (`.supplied{…}` would end the word)
+                            // Around words, it has whitespace in it
                             if has_children && !self.in_token_or_construct(c) {
-                                out.push_str(&format!(".supplied{{{}}}", trimmed));
+                                out.push_str(&supplied_around_dsl(trimmed));
                             } else {
+                                // (A note's text is prose, not shorthand)
+                                let in_note = std::iter::successors(self.tree.parent(c), |&p| self.tree.parent(p))
+                                    .any(|p| self.is_element(p) && self.local(p) == "note");
                                 out.push('<');
-                                out.push_str(trimmed);
+                                if in_note {
+                                    out.push_str(trimmed);
+                                } else {
+                                    out.push_str(&escape_top_level_whitespace(trimmed));
+                                }
                                 out.push('>');
                             }
                         }

@@ -1,9 +1,6 @@
 mod annotations;
 mod commands;
 mod dictionary;
-// The importer uses the tree and its projection (steps 1 and 2 of
-// docs/DOCUMENT_MODEL.md); editing it comes with step 3
-#[allow(dead_code)]
 mod document;
 mod identity;
 pub mod entities;

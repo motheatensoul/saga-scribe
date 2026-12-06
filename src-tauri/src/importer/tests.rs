@@ -92,6 +92,27 @@ fn test_import_marks_that_cant_be_placed_are_written_in_order() {
 }
 
 #[test]
+fn test_import_mark_with_markup_inside_it() {
+    // A mark that holds markup (`<am><unclear>`, 5 words in the Menota
+    // corpus) is written with the markup inside the braces, as shorthand;
+    // it was the last use of `.abbr[…]{…}`
+    let xml = menota_body(r#"<w><choice><me:facs>f<am><unclear>&rabar;</unclear></am></me:facs><me:dipl>f<ex>ra</ex></me:dipl><me:norm>frá</me:norm></choice></w> <w><choice><me:facs>ok</me:facs><me:dipl>ok</me:dipl><me:norm>ok</me:norm></choice></w>"#);
+    let import = parse(&xml).unwrap();
+    assert_eq!(import.dsl, ".p {f?{:rabar:}?=fra} ok");
+    let tokens = crate::importer::tei::patching::dsl_tokens(&import.dsl).unwrap();
+    assert_eq!(tokens.iter().filter(|t| !t.starts_with('.')).count(), 2, "{tokens:?}");
+    // Unedited, the file stays as it was; an edit of the next word leaves it be
+    let (original, body) = imported_roundtrip(&xml, |d| d.to_string()).unwrap();
+    assert_eq!(original, body);
+    let (_, body) = imported_roundtrip(&xml, |d| d.replace(" ok", " oc")).unwrap();
+    assert!(body.contains("<me:facs>f<am><unclear>&rabar;</unclear></am></me:facs>"), "{body}");
+    // It compiles to the mark with its markup
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    let out = Compiler::new().with_config(config).compile("{f?{:rabar:}?=fra}").unwrap();
+    assert!(out.contains("<am>f<unclear>&rabar;</unclear></am>"), "{out}");
+}
+
+#[test]
 fn test_import_change_of_hand_inside_a_word() {
     // `<handShift/>` in each level of a word: `.hs{h2}` glued to its letters,
     // one word, and the file as it was when unedited
@@ -139,7 +160,7 @@ fn test_import_norm_only_punctuation() {
 fn test_import_supplied_block() {
     let xml = "<body><supplied><p>Missing text</p></supplied></body>";
     let result = parse(xml).unwrap();
-    assert!(result.dsl.contains(".supplied{Missing text}"));
+    assert!(result.dsl.contains("<Missing text>"), "{}", result.dsl);
 }
 
 #[test]
@@ -242,7 +263,6 @@ fn compile_dsl(dsl: &str) -> String {
 }
 
 /// Helper function to compile DSL to XML with word wrapping
-#[allow(dead_code)]
 fn compile_dsl_with_word_wrap(dsl: &str) -> String {
     let config = CompilerConfig {
         word_wrap: true,
@@ -298,8 +318,9 @@ fn test_roundtrip_page_breaks() {
 
 #[test]
 fn test_roundtrip_abbreviation() {
-    let original_dsl = "word .abbr[þ]{þat} end";
-    let xml = compile_dsl(original_dsl);
+    // In words: `<am>`/`<ex>` outside `<w>` are read as text (see TODO.md)
+    let original_dsl = "word {þ=þat} end";
+    let xml = compile_dsl_with_word_wrap(original_dsl);
     let wrapped = wrap_body(&xml);
     let result = parse(&wrapped).unwrap();
     
@@ -404,14 +425,14 @@ fn test_roundtrip_gap_basic() {
 #[test]
 fn test_roundtrip_complex_document() {
     let original_dsl = r#"///1r
-//1First line with .abbr[þ]{þat} abbreviation
+//1First line with {þ=þat} abbreviation
 //2Second line with <supplied> text
 //3Third line with -{deletion}- and +{addition}+
 //4Fourth line with ^{marginal note}
 ///1v
 //5 New page content"#;
     
-    let xml = compile_dsl(original_dsl);
+    let xml = compile_dsl_with_word_wrap(original_dsl);
     let wrapped = wrap_body(&xml);
     let result = parse(&wrapped).unwrap();
     
@@ -643,7 +664,7 @@ fn test_holmperg_first_words_have_lemma() {
         let msa = attrs.get("me:msa").map(|s| s.as_str()).unwrap_or("<none>");
         println!("  {}: lemma='{}', msa='{}', dsl='{}'", i, lemma, msa, dsl);
         if lemma == "<none>" {
-            println!("    xml preview: {}", &xml.chars().take(100).collect::<String>());
+            println!("    xml preview: {}", xml.chars().take(100).collect::<String>());
         }
     }
 
@@ -782,7 +803,7 @@ fn test_menota_file_roundtrip_stability() {
         .expect("Imported document manifest should exist");
 
     // Roundtrip using the imported patching path
-    let patches = compute_patches(&imported_doc.segments, imported_doc.dsl_rules, &import_result.dsl).unwrap();
+    let patches = compute_patches(&imported_doc.segments, &import_result.dsl).unwrap();
     let mut compiler = Compiler::new().with_config(CompilerConfig {
         word_wrap: true,
         auto_line_numbers: false,
@@ -844,7 +865,7 @@ fn test_load_menota_test_file() {
     // The DSL should contain page breaks from the manuscript
     // (The test file should have <pb> elements)
     println!("DSL length: {} chars", import_result.dsl.len());
-    println!("First 500 chars of DSL:\n{}", &import_result.dsl.chars().take(500).collect::<String>());
+    println!("First 500 chars of DSL:\n{}", import_result.dsl.chars().take(500).collect::<String>());
 }
 
 
@@ -877,7 +898,7 @@ fn test_menota_file_imported_roundtrip_xml() {
         .parse()
         .expect("Imported DSL should parse without errors");
 
-    let patches = compute_patches(&imported_doc.segments, imported_doc.dsl_rules, &import_result.dsl).unwrap();
+    let patches = compute_patches(&imported_doc.segments, &import_result.dsl).unwrap();
     let mut compiler = Compiler::new().with_config(CompilerConfig {
         word_wrap: true,
         auto_line_numbers: false,
@@ -1112,7 +1133,7 @@ fn imported_render(
     let import = parse(xml)?;
     let doc = import.imported_document.expect("manifest");
     let original_body = import.original_body_xml.expect("body");
-    let patches = compute_patches(&doc.segments, doc.dsl_rules, &edit(&import.dsl))?;
+    let patches = compute_patches(&doc.segments, &edit(&import.dsl))?;
     let tree = tree_source(&import.original_preamble, &original_body, &import.original_postamble, &doc);
     let mut compiler = Compiler::new().with_config(compiler_config_for(&doc, Originals::new(tree.as_ref())));
     // As a session holds it: without the copies of the XML the tree has
@@ -1310,7 +1331,7 @@ fn test_menota_file_distant_edits_preserve_everything_else() {
     );
 
     // Exactly two changes: the edited token's segment and the appended word.
-    let patches = compute_patches(&doc.segments, doc.dsl_rules, &edited).unwrap();
+    let patches = compute_patches(&doc.segments, &edited).unwrap();
     let changes: Vec<_> = patches
         .iter()
         .filter(|p| !matches!(p, PatchOperation::Keep { .. }))
@@ -1508,7 +1529,7 @@ fn test_join_written_words() {
     assert_eq!(join_written_words("þo at"), "þo~at");
     assert_eq!(join_written_words(" frosto þings  logum "), "frosto~þings~logum");
     // Whitespace inside constructs is content, not a word boundary
-    assert_eq!(join_written_words(".abbr[a b]{c d} e"), ".abbr[a b]{c d}~e");
+    assert_eq!(join_written_words("{a b=c d} e"), "{a b=c d}~e");
     assert_eq!(join_written_words("a^{two words}"), "a^{two words}");
     // A continued break already joins
     assert_eq!(join_written_words("to~//5 þings logum"), "to~//5þings~logum");
@@ -1525,7 +1546,7 @@ fn test_menota_file_whitespace_only_dsl_changes_nothing() {
 #[test]
 fn test_dsl_compiled_and_reimported_reads_the_same() {
     // The other direction: DSL → XML (MENOTA and plain word-wrapped) → DSL
-    let dsl = ".p //1 Maþr het :thorn:orir þo~at .abbr[k:bar:]{konungr} :middot: \
+    let dsl = ".p //1 Maþr het :thorn:orir þo~at {k:bar:=konungr} :middot: \
                fro~//2sto þings , ok -{x}- +{y}+ .p //3 þa :middot: geck .";
     for multi_level in [true, false] {
         let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level, wrap_pages: false, levels: None };
@@ -1533,10 +1554,9 @@ fn test_dsl_compiled_and_reimported_reads_the_same() {
         let ns = r#"xmlns="http://www.tei-c.org/ns/1.0" xmlns:me="http://www.menota.org/ns/1.0""#;
         let reread = parse(&format!("<TEI {ns}><text><body>{xml}</body></text></TEI>")).unwrap().dsl;
         let tokens = crate::importer::tei::patching::dsl_tokens;
-        // `.abbr[…]{…}` is read back as a mark and its expansion (DSL rules 16)
         assert_eq!(
             tokens(&reread).unwrap(),
-            tokens(&dsl.replace(".abbr[k:bar:]{konungr}", "{k:bar:=konungr}")).unwrap(),
+            tokens(dsl).unwrap(),
             "multi_level={multi_level}\nXML: {xml}\nDSL: {reread}"
         );
     }
@@ -1551,11 +1571,6 @@ fn test_content_after_a_page_break_is_set_off_from_its_number() {
     assert!(import.dsl.contains("///109r\n^{"), "{}", import.dsl);
     let (original, body) = imported_roundtrip(xml, |d| d.to_string()).unwrap();
     assert_eq!(original, body);
-
-    // Documents imported with rules 1 keep their glued DSL
-    let doc = import.imported_document.unwrap();
-    let stored = crate::importer::tei::extraction::segments_to_dsl(&doc.segments, 1);
-    assert!(stored.contains("///109r^{"), "{}", stored);
 }
 
 #[test]
@@ -1566,35 +1581,6 @@ fn test_note_with_angle_bracket_imports_as_valid_dsl() {
     assert!(crate::parser::syntax::parse(&import.dsl).diagnostics.is_empty(), "{}", import.dsl);
     let (original, body) = imported_roundtrip(xml, |d| d.to_string()).unwrap();
     assert_eq!(original, body);
-}
-
-#[test]
-fn test_documents_imported_before_rule_changes_keep_their_dsl() {
-    let Some(xml) = load_holmperg() else { return };
-    let import = parse(&xml).unwrap();
-    let mut doc = import.imported_document.unwrap();
-
-    // A manifest saved before rules were versioned reads as rules 0
-    let mut json: serde_json::Value = serde_json::to_value(&doc).unwrap();
-    json.as_object_mut().unwrap().remove("dsl_rules");
-    let old = crate::importer::tei::segments::ImportedDocument::from_json(&json.to_string()).unwrap();
-    assert_eq!(old.dsl_rules, 0);
-
-    // Its stored DSL glues entity punctuation to words ("þa:middot:"); one
-    // unrelated edit must still be one change, not one per middle dot.
-    // (Before rules 10, no markup was shown.)
-    doc.dsl_rules = 0;
-    for segment in &mut doc.segments {
-        if let Segment::Structural { shown, .. } = segment {
-            *shown = None;
-        }
-    }
-    let stored = crate::importer::tei::extraction::segments_to_dsl(&doc.segments, 0);
-    assert!(!stored.contains(" :middot: "));
-    let edited = stored.replacen(" logum ", " logvm ", 1);
-    let patches = compute_patches(&doc.segments, 0, &edited).unwrap();
-    let changes = patches.iter().filter(|p| !matches!(p, PatchOperation::Keep { .. })).count();
-    assert_eq!(changes, 1);
 }
 
 // ============================================================================
@@ -1626,7 +1612,7 @@ impl Session {
     fn open(xml: &str) -> Self {
         let import = parse(xml).unwrap();
         let doc = import.imported_document.unwrap();
-        let patcher = Patcher::new(&doc.segments, doc.dsl_rules);
+        let patcher = Patcher::new(&doc.segments);
         let body = import.original_body_xml.unwrap();
         let tree = tree_source(&import.original_preamble, &body, &import.original_postamble, &doc);
         assert!(tree.is_some(), "the file maps onto its segments");
@@ -1693,6 +1679,19 @@ fn test_out_of_step_guidance_falls_back_to_comparison() {
     let (patches, _) = session.patcher.compute(".p ok ok maður", Some(&guidance)).unwrap();
     let changed = patches.iter().filter(|p| !matches!(p, PatchOperation::Keep { .. })).count();
     assert_eq!(changed, 1);
+}
+
+#[test]
+fn test_out_of_step_guidance_compares_with_the_last_compile() {
+    // A word added since import keeps its identity through a compile whose
+    // guidance doesn't fit (and so does its markup, by its token)
+    let mut session = Session::open(TWO_OKS);
+    session.compile(".p ok ok x maþr", false).unwrap();
+    let (_, before) = session.patcher.compute(".p ok ok x maþr", None).unwrap();
+    let guidance = Guidance { base_revision: 999, changes: vec![TextChange { from_a: 0, to_a: 9999, from_b: 0, to_b: 0 }] };
+    let (_, after) = session.patcher.compute(".p ok ok x maþr ok", Some(&guidance)).unwrap();
+    assert_eq!(after.ids[3], before.ids[3]);
+    assert!(after.ids[3] >= 4, "x was added: {:?}", after.ids);
 }
 
 #[test]
@@ -1976,40 +1975,6 @@ fn test_words_moved_ambiguously_are_not_taken_for_moves() {
 }
 
 #[test]
-fn test_a_project_saved_with_older_rules_is_brought_onto_the_tree() {
-    use crate::importer::tei::extraction::segments_to_dsl;
-    use crate::importer::tei::onto_tree;
-    use crate::importer::tei::segments::DSL_RULES;
-    let xml = menota_body(r#"<w><me:dipl>a</me:dipl></w><w><me:dipl>b</me:dipl></w> <w><me:dipl>c</me:dipl></w> <w><me:dipl>d</me:dipl></w>"#);
-    let import = parse(&xml).unwrap();
-    assert_eq!(import.dsl, ".p a|b c d");
-    let body = import.original_body_xml.clone().unwrap();
-    let (pre, post) = (import.original_preamble.clone().unwrap(), import.original_postamble.clone().unwrap());
-    // The same file as imported with rules 2, before neighbours were set apart
-    let mut stored = import.imported_document.clone().unwrap();
-    stored.dsl_rules = 2;
-    let old = segments_to_dsl(&stored.segments, 2);
-    assert_eq!(old.trim(), ".p ab c d");
-
-    // Unedited: rewritten to the current form
-    let on_tree = onto_tree(&stored, old.trim(), &pre, &body, &post).unwrap();
-    assert_eq!((on_tree.dsl.as_str(), on_tree.rewritten), (".p a|b c d", 1));
-    assert_eq!(on_tree.document.dsl_rules, DSL_RULES);
-
-    // An edit stays as typed, and so do the layout and the words around it
-    let on_tree = onto_tree(&stored, ".p ab\nc dd", &pre, &body, &post).unwrap();
-    assert_eq!(on_tree.dsl, ".p a|b\nc dd");
-    // Edited where the rules differ: left as typed
-    let on_tree = onto_tree(&stored, ".p abx c d", &pre, &body, &post).unwrap();
-    assert_eq!((on_tree.dsl.as_str(), on_tree.rewritten), (".p abx c d", 0));
-
-    // A project of this version is left as it is
-    let current = import.imported_document.unwrap();
-    let on_tree = onto_tree(&current, ".p a|b c dd", &pre, &body, &post).unwrap();
-    assert_eq!((on_tree.dsl.as_str(), on_tree.rewritten), (".p a|b c dd", 0));
-}
-
-#[test]
 fn test_a_new_word_gets_the_files_levels() {
     // A diplomatic-only charter: no <choice>, no facsimile or normalized level
     let xml = menota_body(r#"<w><me:dipl>a</me:dipl></w> <w><me:dipl>b</me:dipl></w>"#);
@@ -2033,9 +1998,7 @@ fn test_a_plain_word_in_a_file_with_levels_is_edited() {
 }
 
 #[test]
-fn test_only_one_lineation_is_shown_and_older_projects_lose_the_other() {
-    use crate::importer::tei::onto_tree;
-    use crate::importer::tei::segments::DSL_RULES;
+fn test_only_one_lineation_is_shown() {
     // A DN charter: the manuscript's lines and the printed edition's
     let xml = menota_body(
         r#"<lb ed="ms" n="1"/><w><me:dipl>a</me:dipl></w> <lb ed="DN" n="7"/><w><me:dipl>b</me:dipl></w> <w><me:dipl>c<lb ed="DN" n="8"/>d</me:dipl></w> <lb ed="ms" n="2"/><w><me:dipl>e</me:dipl></w>"#,
@@ -2055,14 +2018,6 @@ fn test_only_one_lineation_is_shown_and_older_projects_lose_the_other() {
     let dn = crate::importer::tei::parse_with(&xml, Some(Some("DN".into()))).unwrap();
     assert_eq!(dn.dsl, ".p a\n//7 b c~//8d e");
 
-    // A project imported before, showing all line breaks, loses the other's
-    let before = crate::importer::tei::parse_with(&xml, Some(None)).unwrap();
-    let mut stored = before.imported_document.unwrap();
-    (stored.dsl_rules, stored.profile) = (5, None);
-    let (pre, body, post) = (before.original_preamble.unwrap(), before.original_body_xml.unwrap(), before.original_postamble.unwrap());
-    let on_tree = onto_tree(&stored, &before.dsl, &pre, &body, &post).unwrap();
-    assert_eq!(on_tree.document.dsl_rules, DSL_RULES);
-    assert_eq!(crate::importer::tei::patching::dsl_tokens(&on_tree.dsl).unwrap(), crate::importer::tei::patching::dsl_tokens(&import.dsl).unwrap());
 }
 
 #[test]
@@ -2103,30 +2058,6 @@ fn test_abbreviations_are_read_where_they_stand() {
         dsl(r#"<w><choice><me:facs>ꝼ<am>&bar;</am>r</me:facs><me:dipl>fyrir</me:dipl><me:norm>fyrir</me:norm></choice></w>"#),
         ".p ꝼ{:bar:=}r"
     );
-}
-
-#[test]
-fn test_a_project_with_whole_word_abbreviations_is_brought_onto_rules_7() {
-    use crate::importer::tei::onto_tree;
-    let xml = menota_body(
-        r#"<w lemma="konungr"><choice><me:facs>k<am>&bar;</am>r</me:facs><me:dipl>k<ex>onung</ex>r</me:dipl><me:norm>konungr</me:norm></choice></w> <w><choice><me:facs>ok</me:facs><me:dipl>ok</me:dipl><me:norm>ok</me:norm></choice></w>"#,
-    );
-    let import = parse(&xml).unwrap();
-    assert_eq!(import.dsl, ".p k{:bar:=onung}r ok");
-    // As imported with rules 6: the word as a whole
-    let mut stored = import.imported_document.clone().unwrap();
-    stored.dsl_rules = 6;
-    stored.profile = None;
-    for segment in &mut stored.segments {
-        if let Segment::Word { dsl_content, .. } = segment {
-            if dsl_content.contains('{') {
-                *dsl_content = ".abbr[k:bar:r]{konungr}".into();
-            }
-        }
-    }
-    let (pre, body, post) = (import.original_preamble.unwrap(), import.original_body_xml.unwrap(), import.original_postamble.unwrap());
-    let on_tree = onto_tree(&stored, ".p .abbr[k:bar:r]{konungr} ok", &pre, &body, &post).unwrap();
-    assert_eq!((on_tree.dsl.as_str(), on_tree.rewritten), (".p k{:bar:=onung}r ok", 1));
 }
 
 #[test]
@@ -2265,44 +2196,6 @@ fn test_markup_around_words_is_shown() {
 }
 
 
-/// A project from before markup was shown (rules 9) gets it in its
-/// shorthand when opened, where it stands among the unedited words, so the
-/// first compile doesn't take it out of the file.
-#[test]
-fn test_markup_goes_into_an_older_projects_shorthand() {
-    use crate::importer::tei::extraction::segments_to_dsl;
-    use crate::importer::tei::onto_tree;
-    use crate::importer::tei::patching::keep_as_written;
-    let xml = menota_body(
-        r#"<w><me:dipl>a</me:dipl></w> <q><w><me:dipl>b</me:dipl></w> <persName><w><me:dipl>c</me:dipl></w></persName></q> <w><me:dipl>d</me:dipl></w>"#,
-    );
-    let import = parse(&xml).unwrap();
-    assert_eq!(import.dsl, ".p a .q{b .psname{c}} d");
-    let body = import.original_body_xml.clone().unwrap();
-    let (pre, post) = (import.original_preamble.clone().unwrap(), import.original_postamble.clone().unwrap());
-    let mut stored = import.imported_document.clone().unwrap();
-    stored.dsl_rules = 9;
-    for segment in &mut stored.segments {
-        if let Segment::Structural { shown, .. } = segment {
-            *shown = None;
-        }
-    }
-    let old = segments_to_dsl(&stored.segments, 9);
-    assert_eq!(old.trim(), ".p a b c d");
-    let on_tree = onto_tree(&stored, old.trim(), &pre, &body, &post).unwrap();
-    assert_eq!(on_tree.dsl, ".p a .q{b .psname{c}} d");
-    // With edits around it, and a new word at its edge outside it
-    let on_tree = onto_tree(&stored, ".p ax b\nc y d", &pre, &body, &post).unwrap();
-    assert_eq!(on_tree.dsl, ".p ax .q{b\n.psname{c}} y d");
-    let patches = compute_patches(&on_tree.document.segments, on_tree.document.dsl_rules, &on_tree.dsl).unwrap();
-    assert!(!patches.iter().any(|p| matches!(p, PatchOperation::Delete { .. })), "{patches:?}");
-
-    // A project saved as its file (2.0) keeps its shorthand, the markup put in
-    let (dsl, _) = keep_as_written(".p a b\nc d", &import.dsl);
-    let tokens = crate::importer::tei::patching::dsl_tokens;
-    assert_eq!(tokens(&dsl).unwrap(), tokens(&import.dsl).unwrap(), "{dsl}");
-}
-
 
 
 /// Markup inside a word is shown where it stands (rules 10), unless it
@@ -2332,3 +2225,61 @@ fn test_column_breaks_and_spaces_inside_words() {
     let (original, body) = imported_roundtrip(&xml, |d| d.replace("lo ", "lox ")).unwrap();
     assert_eq!(body, original.replace("lo</me:facs>", "lox</me:facs>"));
 }
+
+#[test]
+fn markup_inside_a_word_goes_on_the_levels_the_file_has_it_on() {
+    // `<hi>` on facs and dipl, `<choice><sic>…` on dipl only
+    let xml = menota_body(
+        r#"<w><choice><me:facs><hi>a</hi>b</me:facs><me:dipl><hi>a</hi>b</me:dipl><me:norm>ab</me:norm></choice></w> <w><choice><me:facs>c</me:facs><me:dipl><choice><sic>c</sic><corr>d</corr></choice></me:dipl><me:norm>d</me:norm></choice></w> <w><choice><me:facs>ok</me:facs><me:dipl>ok</me:dipl><me:norm>ok</me:norm></choice></w>"#,
+    );
+    let import = parse(&xml).unwrap();
+    // The shorthand shows facs, without the correction
+    assert_eq!(import.dsl, ".p *{a}*b c ok");
+    // Typed on a word without it: on the same levels (and facs, so that the
+    // shorthand still shows it), the others get the text
+    let (original, body) = imported_roundtrip(&xml, |d| d.replace(" ok", " *{o}*k")).unwrap();
+    assert_eq!(
+        body,
+        original.replace("<me:facs>ok</me:facs><me:dipl>ok</me:dipl>", "<me:facs><hi>o</hi>k</me:facs><me:dipl><hi>o</hi>k</me:dipl>")
+    );
+    let (original, body) = imported_roundtrip(&xml, |d| d.replace(" ok", " .corr{o=a}k")).unwrap();
+    assert_eq!(
+        body,
+        original.replace(
+            "<me:facs>ok</me:facs><me:dipl>ok</me:dipl><me:norm>ok</me:norm>",
+            "<me:facs><choice><sic>o</sic><corr>a</corr></choice>k</me:facs><me:dipl><choice><sic>o</sic><corr>a</corr></choice>k</me:dipl><me:norm>ak</me:norm>"
+        )
+    );
+}
+
+#[test]
+fn markup_inside_a_word_is_on_facs_and_dipl_where_the_file_has_none() {
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    let xml = Compiler::new().with_config(config.clone()).compile("*{o}*k .corr{o=a}k").unwrap();
+    assert!(xml.contains("<me:facs><hi>o</hi>k</me:facs>\n    <me:dipl><hi>o</hi>k</me:dipl>\n    <me:norm>ok</me:norm>"), "{xml}");
+    assert!(xml.contains("<me:dipl><choice><sic>o</sic><corr>a</corr></choice>k</me:dipl>\n    <me:norm>ak</me:norm>"), "{xml}");
+    // A file with a diplomatic level only
+    let levels = crate::parser::Levels { facs: false, norm: false, ..Default::default() };
+    let config = CompilerConfig { levels: Some(levels), ..config };
+    let xml = Compiler::new().with_config(config).compile("*{o}*k").unwrap();
+    assert!(xml.contains("<me:dipl><hi>o</hi>k</me:dipl>"), "{xml}");
+}
+
+#[test]
+fn supplied_text_around_words_is_written_in_angle_brackets() {
+    let xml = r#"<TEI><text><body><p><w>ok</w> <supplied resp="ed"><w>tveir</w> <w>menn</w></supplied> <supplied><w>einn</w></supplied> <w>kom</w></p></body></text></TEI>"#;
+    let import = parse(xml).unwrap();
+    assert_eq!(import.dsl, ".p ok <tveir menn> < einn> kom");
+    // Edited inside, the element and its attribute stay
+    let (original, body) = imported_roundtrip(xml, |d| d.replace("menn", "mennir")).unwrap();
+    assert_eq!(body, original.replace("<w>menn</w>", "<w>mennir</w>"));
+    // Typed around words, it wraps them; taken out, its words stay
+    let (_, body) = imported_roundtrip(xml, |d| d.replace("ok <", "<ok <").replace("kom", "kom>")).unwrap();
+    assert!(body.starts_with("<body><p><supplied><w>ok</w> <supplied resp=\"ed\">"), "{body}");
+    assert!(body.contains("<w>kom</w></supplied>"), "{body}");
+    // (with the editor's guidance: compared whole, one `<` is like another)
+    let mut session = Session::open(xml);
+    let body = session.compile(".p ok tveir menn < einn> kom", false).unwrap();
+    assert!(body.contains("<w>ok</w> <w>tveir</w> <w>menn</w> <supplied><w>einn</w>"), "{body}");
+}
+

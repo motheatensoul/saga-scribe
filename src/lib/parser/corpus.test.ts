@@ -16,8 +16,6 @@ const NAMES: Record<string, string> = {
     LineBreak: "LineBreak",
     PageBreak: "PageBreak",
     ParagraphBreak: "ParagraphBreak",
-    Abbreviation: "Abbreviation",
-    SuppliedBlock: "SuppliedBlock",
     NormBlock: "Norm",
     Gap: "Gap",
     Supplied: "Supplied",
@@ -87,7 +85,7 @@ describe("the editor's grammar after edits", () => {
             return out.join(", ");
         };
         // Edits that open, close and break constructs far from where they are
-        const pieces = ["-{", "}-", "<", ">", ".head{", "}", ".abbr[", "]{", "[...", "]", ":", "~", "//", " ", ".p ", "x"];
+        const pieces = ["-{", "}-", "<", ">", ".head{", "}", "{k=", "]{", "[...", "]", ":", "~", "//", " ", ".p ", "x"];
         let state = 12345;
         const random = (n: number) => {
             state = (state * 1103515245 + 12345) % 2 ** 31;

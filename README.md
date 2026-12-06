@@ -41,7 +41,7 @@ breaks, abbreviations, gaps, supplied text, deletions, additions and unclear rea
 have their own marker. For example, the line
 
 ```
-///1r //1 Hér hefr upp sǫgu .abbr[kgs]{konungs} ?{Haralds}? ins hár~//2fagra [...3<ok>] -{hans}- +{sona}+
+///1r //1 Hér hefr upp sǫgu {kgs=konungs} ?{Haralds}? ins hár~//2fagra [...3<ok>] -{hans}- +{sona}+
 ```
 
 is compiled to
@@ -53,7 +53,7 @@ is compiled to
 <w>hefr</w>
 <w>upp</w>
 <w>sǫgu</w>
-<w><choice><abbr>kgs</abbr><expan>konungs</expan></choice></w>
+<w><am>kgs</am><ex>konungs</ex></w>
 <w><unclear>Haralds</unclear></w>
 <w>ins</w>
 <w>hár<lb n="2"/>fagra</w>
@@ -155,10 +155,11 @@ Press **F1** in the app for the shorthand reference and keyboard shortcuts. The
 | `.p`                     | New paragraph (on its own)                 | `</p><p>`                                                |
 | `k{:bar:=onun}gs`        | Abbreviation mark and its expansion        | `k<am>&bar;</am>gs` (facs), `k<ex>onun</ex>gs` (dipl)   |
 | `hæn{=n}aR`              | Expansion without a mark                   | `hæn<ex>n</ex>aR`                                        |
-| `.abbr[kgs]{konungs}`    | Whole-word abbreviation (older form)       | `<choice><abbr>…</abbr><expan>…</expan></choice>`        |
+| `{kgs=konungs}`          | Whole-word abbreviation                    | `<am>kgs</am>` (facs), `<ex>konungs</ex>` (dipl)         |
 | `[...]` or `[...3]`      | Gap, optionally with its length in letters | `<gap reason="illegible" quantity="3" unit="chars"/>`    |
 | `[...3<ok>]`             | Gap with supplied text                     | `<gap …/><supplied>ok</supplied>`                        |
 | `<text>`                 | Supplied text (may contain shorthand)      | `<supplied>text</supplied>`                              |
+| `<ok maþr>`              | Supplied text over several words           | `<supplied><w>ok</w> <w>maþr</w></supplied>`             |
 | `-{text}-`               | Deletion (may contain shorthand)           | `<del>text</del>`                                        |
 | `+{text}+`               | Addition (may contain shorthand)           | `<add>text</add>`                                        |
 | `?{text}?`               | Unclear reading (may contain shorthand)    | `<unclear>text</unclear>`                                |

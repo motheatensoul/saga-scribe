@@ -3,16 +3,16 @@ import {LRParser} from "@lezer/lr"
 import {dslTokens, markupContext} from "./tokens"
 export const parser = LRParser.deserialize({
   version: 14,
-  states: "#xQQOPOOO!tOPO'#CzO!yOPO'#C{O#OOPO'#C|O#TOPO'#C}OOOP'#DT'#DTOOOP'#DO'#DOQQOPOOO#_OPO,59fOOOP,59g,59gOOOP,59h,59hOOOP,59i,59iO#dOPO,59iO#kOPO,59iOOOP-E6|-E6|OOOP1G/Q1G/QOOOP1G/T1G/TO#uOPO1G/TO#uOPO1G/TOOOP7+$o7+$oO#|OPO7+$oOOOP<<HZ<<HZ",
-  stateData: "$T~OPTOQTORTOSTOTTOUTOVTOZTO[TO]TO^TO_TO`TOaTObTOcTOdTOeSOhTOiTOjTOkTOlTOtPOuQOvRO~OXWO~OWXO~OWYO~Of[OgZO~PQOY_O~Og`O~PQOfbOg`O~PQOgcO~PQOgeO~PQO",
-  goto: "!qxPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPyyyy!TPPPP!gaTOSV[]abdQVOQ]SW^V]adQa[RdbaUOSV[]abd",
-  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent BracketContent BraceContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document Abbreviation SuppliedBlock NormBlock Markup",
-  maxTerm: 39,
+  states: "#YQQOPOOO!nOPO'#CxO!sOPO'#CyOOOP'#C}'#C}OOOP'#Cz'#CzQQOPOOOOOP,59d,59dOOOP,59e,59eO!}OPO,59eO#UOPO,59eOOOP-E6x-E6xOOOP1G/P1G/PO#`OPO1G/PO#`OPO1G/POOOP7+$k7+$kO#gOPO7+$kOOOP<<HV<<HV",
+  stateData: "#n~OPROQRORROSROTROUROVROXROYROZRO[RO]RO^RO_RO`ROaRObROcQOfROgROhROiROjROpPO~OWUO~OdWOeVO~PQOeZO~PQOd]OeZO~PQOe^O~PQOe`O~PQO",
+  goto: "!krPPPPPPPPPPPPPPPPPPPPPPPPPPPPss}PP!aaROQTWX[]_QTOQXQWYTX[_Q[WR_]aSOQTWX[]_",
+  nodeNames: "⚠ WordContinuationColumnBreak WordContinuationPageBreak WordContinuationLineBreak ColumnBreak PageBreak LineBreak ParagraphBreak BlockContent Gap Supplied Deletion Addition Note Unclear Entity Expansion Literal Numeral MarkupOpen MarkupMiddle MarkupClose HandShift Space WordBoundary CompoundJoin Text Document NormBlock Markup",
+  maxTerm: 33,
   context: markupContext,
   skippedNodes: [0],
   repeatNodeCount: 1,
   tokenData: "RORO",
   tokenizers: [dslTokens],
-  topRules: {"Document":[0,29]},
+  topRules: {"Document":[0,27]},
   tokenPrec: 0
 })

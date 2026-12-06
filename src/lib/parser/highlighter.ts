@@ -13,7 +13,7 @@ import { parser } from "./tei-dsl-parser.js";
  * TEI-DSL syntax highlighting styles using CSS classes for theme compatibility
  */
 export const teiDslHighlightStyle = HighlightStyle.define([
-  // Keywords/commands like .abbr
+  // Keywords and markup like .q{ and {mark=expansion}
   { tag: tags.keyword, class: "cmt-keyword" },
   // Content in brackets [text] {text}
   { tag: tags.string, class: "cmt-string" },
@@ -56,15 +56,8 @@ const parserWithMetadata = parser.configure({
       WordContinuationPageBreak: tags.separator,
       WordContinuationLineBreak: tags.separator,
 
-      // Abbreviation
-      "Abbreviation/...": tags.keyword,
-      BracketContent: tags.string,
-      BraceContent: tags.string,
-      // Content of .supplied{}, .norm{}
+      // Content of .norm{}
       BlockContent: tags.string,
-
-      // Supplied block
-      "SuppliedBlock/...": tags.inserted,
 
       // Normalized-only
       "NormBlock/...": tags.keyword,

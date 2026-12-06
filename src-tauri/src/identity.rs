@@ -101,7 +101,7 @@ impl Tracked {
 
 /// The IDs of `previous`'s tokens that `tokens` keeps, found by comparing
 /// the two sequences (without the editor's changes to go by).
-fn compare(previous: &Tracked, tokens: &[String]) -> Vec<Option<u64>> {
+pub(crate) fn compare(previous: &Tracked, tokens: &[String]) -> Vec<Option<u64>> {
     let a: Vec<&str> = previous.tokens.iter().map(String::as_str).collect();
     let b: Vec<&str> = tokens.iter().map(String::as_str).collect();
     let mut edits = Vec::with_capacity(a.len().max(b.len()));
@@ -357,7 +357,7 @@ pub fn matched_tokens(edits: &[Edit], first_new: usize, old: &[&str], new: &[&st
 /// (word, break, ...) and differing in at most half of its characters
 /// (`maþr` → `maðr`, not `geck` → `ok`).
 pub fn alike(old: &str, new: &str) -> bool {
-    let kind = |t: &str| t.starts_with("//") || t.starts_with(".p") || t.starts_with(".head{") || t.starts_with(".supplied{") || t.starts_with(".norm{");
+    let kind = |t: &str| t.starts_with("//") || t.starts_with(".p") || t.starts_with(".head{") || t.starts_with(".norm{");
     if kind(old) != kind(new) {
         return false;
     }
@@ -390,7 +390,6 @@ pub fn is_token(node: &Node) -> bool {
             | Node::LineBreak(_)
             | Node::PageBreak(_)
             | Node::Head(_)
-            | Node::SuppliedBlock(_)
             | Node::Norm(_)
             | Node::Numeral(_)
             | Node::ParagraphBreak
@@ -414,7 +413,6 @@ pub fn node_to_dsl(node: &Node) -> String {
         },
         Node::PageBreak(n) if n.is_empty() => "///".to_string(),
         Node::PageBreak(n) => format!("///{}", crate::parser::syntax::break_number_dsl(n, true)),
-        Node::Abbreviation { abbr, expansion } => format!(".abbr[{}]{{{}}}", abbr, expansion),
         Node::Expansion { mark, expansion } => format!("{{{}={}}}", mark, expansion),
         Node::StoredExpansion { mark } => format!("{{{}}}", mark),
         Node::Gap { quantity, supplied } => {
@@ -431,7 +429,6 @@ pub fn node_to_dsl(node: &Node) -> String {
             s
         }
         Node::Supplied(t) => format!("<{}>", t),
-        Node::SuppliedBlock(t) => format!(".supplied{{{}}}", t),
         Node::Norm(t) => format!(".norm{{{}}}", t),
         Node::Deletion(t) => format!("-{{{}}}-", t),
         Node::Addition(t) => format!("+{{{}}}+", t),

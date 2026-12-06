@@ -364,7 +364,6 @@ pub struct StagedDocument {
     pub abbreviations: crate::importer::tei::abbreviations::Store,
     /// How the file encodes its transcription, for the editor to confirm
     pub profile: Option<crate::document::profile::Profile>,
-    pub dsl_rules: u32,
     pub decisions: HashMap<usize, Decision>,
 }
 
@@ -380,7 +379,6 @@ impl ImportedSession {
             is_menota: source.document.is_menota,
             abbreviations: source.document.abbreviations.clone(),
             profile: source.document.profile.clone(),
-            dsl_rules: source.document.dsl_rules,
             decisions: source.document.decisions.clone(),
         };
         slots.staged = Some((handle, source));
@@ -464,6 +462,11 @@ pub struct ImportedSource {
     /// words as the word panel shows them
     last_body: String,
     last_word_offsets: Vec<usize>,
+    /// Words added in the shorthand whose XML was set in the word panel,
+    /// by key: put in place of the compiled word, with later edits merged
+    /// in, as in a new document's first compile (the file has them once
+    /// written)
+    added_words: HashMap<WordKey, NativeOverride>,
 }
 
 /// A word whose XML was set in the word panel: its shorthand now, to put in
@@ -610,16 +613,16 @@ impl ImportedSource {
     /// Sets the XML of word `word` (as the previews number them) to `xml`:
     /// it becomes the word as the file has it, and the shorthand reads as it
     /// (the editor puts the returned shorthand in place of the word's).
-    /// The word must be in the file (not added in the shorthand) and `xml`
-    /// one well-formed word of the same element.
+    /// `xml` must be one well-formed word of the same element. A word added
+    /// in the shorthand keeps that XML by its key: each compile puts it in
+    /// place of the compiled word and merges later edits into it.
     pub fn set_word_xml(&mut self, word: usize, xml: &str) -> Result<WordXmlChange, String> {
-        let &(token, k) = self.words.as_ref().and_then(|w| w.get(word)).ok_or("There is no such word")?;
-        let not_in_file = "This word was added in the shorthand; its XML can be set once the project is saved and opened again";
-        let segment = usize::try_from(token)
-            .ok()
-            .filter(|_| k == 0)
-            .and_then(|t| self.patcher.segment_of_token(t))
-            .ok_or(not_in_file)?;
+        let key = *self.words.as_ref().and_then(|w| w.get(word)).ok_or("There is no such word")?;
+        let (token, k) = key;
+        let segment = usize::try_from(token).ok().filter(|_| k == 0).and_then(|t| self.patcher.segment_of_token(t));
+        let Some(segment) = segment else {
+            return self.set_added_word_xml(word, key, xml);
+        };
         let line_edition = self.document.profile.as_ref().and_then(|p| p.line_edition.clone());
         let dsl = crate::document::word_dsl(xml, line_edition.as_deref())?;
         let tree = self.tree.as_mut().ok_or("The file's XML can't be edited word by word")?;
@@ -629,10 +632,31 @@ impl ImportedSource {
             original_xml.clear();
             attributes.clear();
         }
-        self.patcher.set_original(segment, &dsl, &self.document.segments, self.document.dsl_rules);
+        self.patcher.set_original(segment, &dsl, &self.document.segments);
         let (from, to) = self.patcher.span_of_token(token).ok_or("The word isn't in the shorthand")?;
         let element = tree.segment_element(segment);
         let attribute = |name: &str| element.and_then(|e| e.attribute(name)).map(str::to_string);
+        Ok(WordXmlChange { from, to, dsl, lemma: attribute("lemma"), msa: attribute("me:msa").or_else(|| attribute("msa")) })
+    }
+
+    /// [`set_word_xml`](Self::set_word_xml) for word `word` (key `key`),
+    /// added in the shorthand.
+    fn set_added_word_xml(&mut self, word: usize, key: WordKey, xml: &str) -> Result<WordXmlChange, String> {
+        let compiled = self.word_xml(word)?;
+        let name = |xml: &str| xml.trim_start().trim_start_matches('<').split(|c: char| c.is_whitespace() || c == '>' || c == '/').next().map(str::to_string);
+        if name(xml) != name(&compiled) {
+            return Err(format!("The XML must be a single <{}> element", name(&compiled).unwrap_or_default()));
+        }
+        let line_edition = self.document.profile.as_ref().and_then(|p| p.line_edition.clone());
+        let dsl = crate::document::word_dsl(xml, line_edition.as_deref())?;
+        let (from, to) = self.patcher.span_of_token(key.0).ok_or("The word isn't in the shorthand")?;
+        // Taken against the word as compiled now: the next compile puts it in
+        self.added_words.insert(key, NativeOverride { xml: xml.trim().to_string(), compiled: None });
+        let tree = crate::document::Tree::parse(&format!(
+            r#"<x xmlns="http://www.tei-c.org/ns/1.0" xmlns:me="http://www.menota.org/ns/1.0">{xml}</x>"#
+        ))?;
+        let element = tree.root_element().and_then(|r| tree.children(r).iter().find_map(|&c| tree.element(c)).cloned());
+        let attribute = |name: &str| element.as_ref().and_then(|e| e.attribute(name)).map(str::to_string);
         Ok(WordXmlChange { from, to, dsl, lemma: attribute("lemma"), msa: attribute("me:msa").or_else(|| attribute("msa")) })
     }
 
@@ -719,37 +743,23 @@ impl ImportedSource {
 
     /// Reads the file into its tree and prepares the patcher, so the first
     /// edit doesn't wait for either (a large manuscript takes a second).
-    pub fn new(document: ImportedDocument, original_body_xml: String, preamble: String, postamble: String) -> Self {
-        Self::with_tree(document, None, original_body_xml, preamble, postamble)
-    }
-
-    /// [`new`](Self::new), with the file already parsed into `tree` if it was.
-    pub fn with_tree(
-        mut document: ImportedDocument,
-        tree: Option<crate::document::Tree>,
-        original_body_xml: String,
-        preamble: String,
-        postamble: String,
-    ) -> Self {
+    pub fn new(mut document: ImportedDocument, original_body_xml: String, preamble: String, postamble: String) -> Self {
         let timer = perf::timer();
         let tree = document.spans.as_deref().and_then(|spans| {
-            match tree {
-                Some(tree) => TreeSource::on(tree, preamble.len(), postamble.len(), &document.segments, spans),
-                None => TreeSource::new(&preamble, &original_body_xml, &postamble, &document.segments, spans),
-            }
+            TreeSource::new(&preamble, &original_body_xml, &postamble, &document.segments, spans)
                 .inspect_err(|e| {
                     log::warn!("The imported file couldn't be mapped onto its segments ({e}); edits rebuild its body")
                 })
                 .ok()
         });
         let config = compiler_config_for(&document, Originals::new(tree.as_ref()));
-        let patcher = Patcher::new(&document.segments, document.dsl_rules);
+        let patcher = Patcher::new(&document.segments);
         // The tree has the file's XML; the segments' copies of it go
         if let Some(tree) = &tree {
             document.drop_copies(|id| tree.segment_xml(id), |id| tree.segment_attributes(id));
         }
         timer.done("imported.load", [("tree", tree.is_some().into()), ("segments", document.segments.len().into())]);
-        Self { document, original_body_xml, preamble, postamble, patcher, tree, config, words: None, parking: Parking::default(), saved: Vec::new(), last_records: Vec::new(), last_body: String::new(), last_word_offsets: Vec::new() }
+        Self { document, original_body_xml, preamble, postamble, patcher, tree, config, words: None, parking: Parking::default(), saved: Vec::new(), last_records: Vec::new(), last_body: String::new(), last_word_offsets: Vec::new(), added_words: HashMap::new() }
     }
 }
 
@@ -1219,8 +1229,13 @@ pub(crate) fn compile_imported_source(
         write_annotations(&mut body, set, &words, previous, &source.config);
         timer.lap("compile.write_annotations", [("annotations", set.annotations.len().into())]);
     }
-    let (body_xml, word_offsets) = write_lemmas_placed(&body, &lemmas, source.document.is_menota);
+    let (mut body_xml, mut word_offsets) = write_lemmas_placed(&body, &lemmas, source.document.is_menota);
     timer.lap("compile.write_lemmas", [("lemmas", lemmas.len().into())]);
+    // Words added in the shorthand whose XML was set in the word panel
+    if !source.added_words.is_empty() {
+        apply_overrides(&mut body_xml, &words, &mut source.added_words);
+        word_offsets = word_starts(&body_xml);
+    }
 
     // Only a successful compile becomes the basis for the next one
     let ids = state.ids.clone();
@@ -1753,7 +1768,6 @@ mod imported_identity_tests {
         let fields = crate::commands::file::ProjectFields {
             source: dsl.to_string(),
             output: xml.to_string(),
-            confirmations_json: "{}".into(),
             template_id: "menota".into(),
             metadata_json: None,
             annotations_json: None,
@@ -2235,6 +2249,42 @@ mod word_xml_tests {
         assert_eq!(out.xml.replace(r#" me:msa="xNC""#, "").replace("</ex>nr<", "</ex>n<"), first.xml);
         assert_eq!(out.renumbering, None);
         assert_eq!(source.word_xml(1).unwrap(), r#"<w lemma="maðr" me:msa="xNC"><me:dipl>ma<ex>n</ex>nr</me:dipl></w>"#);
+    }
+
+    /// Compiles `next`, an edit of the last compiled shorthand `last` at
+    /// `from..to` (UTF-16) by `text`.
+    fn compile_edit(source: &mut ImportedSource, last: &str, from: usize, to: usize, text: &str) -> (String, CompileOutput) {
+        let units: Vec<u16> = last.encode_utf16().collect();
+        let next = format!("{}{}{}", String::from_utf16(&units[..from]).unwrap(), text, String::from_utf16(&units[to..]).unwrap());
+        let guidance = Guidance {
+            base_revision: source.patcher.revision(),
+            changes: vec![crate::identity::TextChange { from_a: from, to_a: to, from_b: from, to_b: from + text.encode_utf16().count() }],
+        };
+        let mut compiler = Compiler::new().with_config(source.config.clone());
+        let out = compile_imported_source(source, &mut compiler, &next, Some(&guidance), &HashMap::new(), HashMap::new(), &[], None).unwrap();
+        (next, out)
+    }
+
+    #[test]
+    fn a_word_added_in_the_shorthand_gets_its_xml_set() {
+        let (mut source, dsl) = open();
+        source.compile_plainly(&dsl).unwrap();
+        // A word typed after "vas"
+        let end = dsl.encode_utf16().count();
+        let (dsl, out) = compile_edit(&mut source, &dsl, end, end, " hann");
+        assert!(out.xml.contains("<me:dipl>hann</me:dipl>"), "{}", out.xml);
+        let change = source.set_word_xml(3, r#"<w lemma="hann" xml:lang="non"><me:dipl>ha<ex>n</ex>n</me:dipl></w>"#).unwrap();
+        assert_eq!((change.dsl.as_str(), change.lemma.as_deref()), ("ha{=n}n", Some("hann")));
+        let (dsl, out) = compile_edit(&mut source, &dsl, change.from, change.to, &change.dsl);
+        assert!(out.xml.contains(r#"<w lemma="hann" xml:lang="non"><me:dipl>ha<ex>n</ex>n</me:dipl></w>"#), "{}", out.xml);
+        assert_eq!(source.word_xml(3).unwrap(), r#"<w lemma="hann" xml:lang="non"><me:dipl>ha<ex>n</ex>n</me:dipl></w>"#);
+        // An edit of the word afterwards is merged into its XML
+        let units: Vec<u16> = dsl.encode_utf16().collect();
+        let at = units.len();
+        let (_, out) = compile_edit(&mut source, &dsl, at, at, "s");
+        assert!(out.xml.contains(r#"<w lemma="hann" xml:lang="non"><me:dipl>ha<ex>n</ex>ns</me:dipl></w>"#), "{}", out.xml);
+        // Only a word of the same element
+        assert!(source.set_word_xml(3, "<pc>.</pc>").is_err());
     }
 
     #[test]

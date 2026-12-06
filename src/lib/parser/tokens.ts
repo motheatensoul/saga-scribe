@@ -12,12 +12,8 @@ import {
     WordContinuationPageBreak,
     WordContinuationLineBreak,
     ParagraphBreak,
-    abbrKeyword,
-    suppliedKeyword,
     normKeyword,
     BlockContent,
-    BracketContent,
-    BraceContent,
     Gap,
     Supplied,
     Deletion,
@@ -147,7 +143,7 @@ function topLevelEquals(peek: Peek, from: number, to: number): number {
 const hasTopLevelEquals = (peek: Peek, from: number, to: number) => topLevelEquals(peek, from, to) >= 0;
 
 /** Constructs written `.name{` that aren't markup (as the parser's `NOT_MARKUP`) */
-const NOT_MARKUP = new Set(["p", "supplied", "norm", "abbr"]);
+const NOT_MARKUP = new Set(["p", "norm", "abbr"]);
 const isAsciiAlpha = (code: number) => (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 const isAsciiAlnum = (code: number) => isAsciiAlpha(code) || isDigit(code);
 
@@ -287,13 +283,7 @@ function scan(peek: Peek, offset: number): Found | Failed | null {
     if (at(".p") && spaceOrEnd(peek(offset - 1)) && spaceOrEnd(peek(offset + 2))) {
         return found(ParagraphBreak, 2);
     }
-    if (at(".supplied{")) return block(suppliedKeyword, 9);
     if (at(".norm{")) return block(normKeyword, 5);
-    if (at(".abbr[")) {
-        const abbrEnd = bracketed(peek, offset + 6, "]");
-        const end = abbrEnd >= 0 && peek(abbrEnd) === 123 ? bracketed(peek, abbrEnd + 1, "}") : -1;
-        return end < 0 ? { opener: 6 } : found(abbrKeyword, 5);
-    }
     const markup = markupAt(peek, offset);
     if (markup !== null) return "close" in markup ? found(MarkupOpen, markup.opener) : markup;
     if (at("[...")) {
@@ -303,7 +293,8 @@ function scan(peek: Peek, offset: number): Found | Failed | null {
         return end < 0 ? { opener: 4 } : found(Gap, end - offset);
     }
     if (at("<") && !at("<<")) {
-        const end = until(peek, offset + 1, ">");
+        // Nesting (`<ok <tveir> menn>`); with whitespace in it, the parser's markup around words
+        const end = bracketed(peek, offset + 1, ">");
         return end < 0 ? { opener: 1 } : found(Supplied, end - offset);
     }
     if (at("-{")) return inline(Deletion, "-");
@@ -349,15 +340,7 @@ export const dslTokens = new ExternalTokenizer((input: InputStream, stack) => {
     }
     const peek: Peek = (offset) => (offset >= bound ? -1 : input.peek(offset));
 
-    // The parts of an abbreviation or block, after its keyword (checked whole by `scan`)
-    if (stack.canShift(BracketContent) && input.next === 91) {
-        input.acceptToken(BracketContent, bracketed(peek, 1, "]"));
-        return;
-    }
-    if (stack.canShift(BraceContent) && input.next === 123) {
-        input.acceptToken(BraceContent, bracketed(peek, 1, "}"));
-        return;
-    }
+    // A block's content, after its keyword (checked whole by `scan`)
     if (stack.canShift(BlockContent) && input.next === 123) {
         input.acceptToken(BlockContent, bracedBlock(peek, 1));
         return;

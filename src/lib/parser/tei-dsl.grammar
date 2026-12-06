@@ -17,8 +17,6 @@ element {
   PageBreak |
   LineBreak |
   ParagraphBreak |
-  Abbreviation |
-  SuppliedBlock |
   NormBlock |
   Gap |
   Supplied |
@@ -38,12 +36,6 @@ element {
   Text
 }
 
-// .abbr[abbreviated]{expansion}
-Abbreviation { abbrKeyword BracketContent BraceContent }
-
-// .supplied{supplied text}
-SuppliedBlock { suppliedKeyword BlockContent }
-
 // .norm{normalized-only content}
 NormBlock { normKeyword BlockContent }
 
@@ -61,13 +53,9 @@ Markup { MarkupOpen element* (MarkupMiddle element*)? MarkupClose }
   LineBreak,
   // .p (standalone) starts a new paragraph
   ParagraphBreak,
-  abbrKeyword,
-  suppliedKeyword,
   normKeyword,
-  // {...} of a block, [...] and {...} of an abbreviation
+  // {...} of a block
   BlockContent,
-  BracketContent,
-  BraceContent,
   // [...], [...n], [...<text>], [...n<text>]
   Gap,
   // <text>

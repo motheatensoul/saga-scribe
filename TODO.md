@@ -20,16 +20,14 @@ when it is done (and record it in CHANGELOG.md if users notice).
 - **Document model** (`docs/DOCUMENT_MODEL.md`, design agreed 2026-11-11): the XML is the
   only truth, views are lenses, and a project profile describes the transcription levels.
   Done: steps 1 to 3 (the tree, the projection, edits merged into words and applied to the
-  tree, replaced and moved words, older projects brought onto the current rules), step 4
+  tree, replaced and moved words), step 4
   (the profile, confirmed on import; pinned normalized forms; one lineation for `//n`),
   step 6 (`.teis` 2.0: imported documents saved as `document.xml` with their profile, open
   records and annotation anchors; new documents keep words set in the XML tab), and the
-  word panel's XML tab of step 5 (all 2026-11-21). Left:
-  - step 5: inline markup (ranges such as `<ex>`, `<supplied>`) with their attributes in
-    their own controls in the word panel; attributes and levels have controls, and
-    the rest is edited in the XML tab (2026-11-22);
-  - a word typed in the shorthand of an imported file can only get its XML set after
-    the project is saved and opened again.
+  word panel's XML tab of step 5 (all 2026-11-21); step 5 is done as decided on
+  2026-11-22 (attributes and levels have controls, the markup tab sets attributes, the
+  rest is edited in the XML tab), and a word typed in the shorthand gets its XML set
+  right away (2026-12-05).
   Corpus gates: `scripts/fetch-menota-corpus.sh`, then
   `cd src-tauri; MENOTA_CORPUS=../tests/corpus/menota cargo test --release corpus_ -- --test-threads=1`
   (run them one at a time; together they can run out of memory).
@@ -39,7 +37,9 @@ when it is done (and record it in CHANGELOG.md if users notice).
 - **Without the editor's guidance, the patcher can move tokens.** Comparing whole
   documents, it may pair a run of identical tokens (e.g. `[...5]`) differently, delete
   them and insert them again as new ones, which loses their markup. The app always sends
-  guidance, but the patcher falls back to comparing when guidance doesn't fit. Words
+  guidance, but the patcher falls back to comparing when guidance doesn't fit: with the
+  last compile's shorthand (since 2026-12-05; before the first compile, with the file as
+  opened), so only the tokens changed since then can be mixed up. Words
   deleted and inserted again with the same text are recognised as moved
   (`Patcher::recognise_moves`) when it is clear which is which (as many deleted as
   inserted, or the guidance says); gaps, punctuation and breaks aren't, and neither is a
@@ -49,13 +49,9 @@ when it is done (and record it in CHANGELOG.md if users notice).
   children. Text could be read from the file's text where it has no references.
 - **Compiles don't check their output**: exporting TEI-XML refuses XML libxml2 doesn't
   read as well-formed (`export_tei`), and saving a project warns when its `output.xml`
-  isn't, but a compile writes with `Tree::write`, not `write_checked` (parsing the whole
-  file again on every edit is too slow), so nothing checks that the written file reads as
-  the tree it came from. The tree check could run on the nodes an edit wrote anew.
-- **Import of XML that isn't well-formed is only warned about**: `crate::xml::parse` uses
-  libxml2's recover mode, so a broken file is imported as libxml2 repairs it, with a
-  warning in the log (unedited parts are still copied from the original bytes). Whether
-  such a file should be refused instead is open. All 288 Menota files are well-formed.
+  isn't, but a compile writes with `Tree::write_recording`, unchecked (`write_checked`,
+  which parses the whole file again, is too slow for every edit and is used by tests
+  only), so nothing checks that the written file reads as the tree it came from. The tree check could run on the nodes an edit wrote anew.
 - **After the document model works:** inferring a changed lemma and analysis after an
   edit (and from them dipl and norm), which needs a robust lemmatizer.
 
@@ -102,21 +98,23 @@ when it is done (and record it in CHANGELOG.md if users notice).
     the notation is parsed and compiled as the MENOTA handbook (ch. 6) encodes it, `<am>`
     on facs, `<ex>` on dipl, the word on norm; a fused letter's base letter comes from
     MUFI's character list (`static/characters/mufi-export.json`, `entities::base_letter`);
-    `{=n}` has no mark; `.abbr[…]{…}` still parses. Left:
+    `{=n}` has no mark; `.abbr[…]{…}` was removed (2026-12-05: a whole word is
+    `{kgs=konungs}`, a mark may hold markup, `{f?{:rabar:}?=fra}`). Left:
     - (done 2026-11-22: the importer writes `<am>`/`<ex>` as `{…=…}` in the facsimile
       text, DSL rules 7 and 9; 2026-11-29, DSL rules 16: words whose marks and expansions
       don't pair up letter for letter, with punctuation, spaces or gaps, `<abbr>`/`<expan>`
-      or swapped `<am>`/`<ex>` are `{…=…}` too, 489 `.abbr` in the corpus down to 5)
-      left: a mark with markup inside it (`<am><unclear>&asup;</unclear></am>`, `<am><add>`,
-      5 words in the corpus) is still `.abbr[facs]{dipl}`, since a mark can't hold braces;
+      or swapped `<am>`/`<ex>` are `{…=…}` too; 2026-12-05: the last 5, a mark with markup
+      inside it, `{f?{:rabar:}?=fra}`) left: in documents without `<w>`, `<am>`/`<ex>` in
+      the loose text are read as text, so `word <am>þ</am><ex>at</ex>` reads `þ|þat`, not
+      `{þ=þat}` (new documents always have `<w>`);
     - (done 2026-11-22: the store, `{mark}`, import filling it and writing short forms,
       DSL rules 8; the **Abbreviations** dialog, 2026-11-22) JSON export/import of a store
       for reuse;
     - (done 2026-11-22: in files whose profile says `<choice><abbr><expan>`, words
       without levels get that; `<me:punct>` files get their punctuation element)
   - **Supplied text with markup.** `<…>` and `[...3<ab>]` take shorthand content (done,
-    DSL rules 4). Left: `.supplied{…}` is still how supplied text spanning several words
-    is written (`<a b>` is one token); retiring it needs `<…>` to hold several words.
+    DSL rules 4); supplied text over several words is `<…>` with whitespace in it
+    (2026-12-05, `.supplied{…}` retired).
   - **Shorthand for the markup it doesn't show yet** (survey 2026-11-22: every element
     and attribute in the bodies of the Menota corpus that the shorthand hides, with
     counts, in `docs/shorthand-coverage.csv`, regenerated by `MARKUP_SURVEY=<file>` with
@@ -126,7 +124,7 @@ when it is done (and record it in CHANGELOG.md if users notice).
     highlighting, the help dialog and the user guide. Left:
     - (done 2026-11-22, DSL rules 10: markup around tokens is shown on import, its tags
       `Structural` segments with `shown`; wrapping, unwrapping and renaming are applied
-      to the tree, `apply.rs`; older projects get it in their shorthand, `rewrite_unedited`)
+      to the tree, `apply.rs`)
       moving where kept markup ends and adding, renaming and removing pairs work too
       (2026-11-27; `<cb>` and `<handShift>` are shown
       since DSL rules 11, 2026-11-27; `<cb>` inside a word since 11, `<handShift>` inside
@@ -137,10 +135,10 @@ when it is done (and record it in CHANGELOG.md if users notice).
       (mostly in a `<choice>` there), `<seg>` 908, `<cb>` 771, `<space>` 64, `<subst>` 48;
       between tokens `<cb>` 2,676, `<handShift>` 85;
     - (done 2026-11-22/27: markup inside a word is shown, from the level the shorthand
-      follows; over a whole word too, `*{ok}*`, DSL rules 13) the import dialog still
-      counts markup inside words as unsupported;
-    - markup inside a word that is on some levels only (`<hi>` on facs and dipl): the
-      shorthand puts it on every level;
+      follows; over a whole word too, `*{ok}*`, DSL rules 13; the import dialog doesn't
+      count it as unsupported; 2026-12-05: typed, it goes on the levels the file has it
+      on, `Profile::inline_levels`, and on the shown level) markup inside a word only on
+      levels the shorthand doesn't show (a `<sic>`/`<corr>` on dipl only) isn't shown;
     - (done 2026-11-26/27: the word panel's **Markup** tab,
       `TreeSource::word_elements` / `set_element_attributes`; new documents are trees
       too, `create_document`; markup typed since the file was opened keeps its
@@ -195,13 +193,11 @@ when it is done (and record it in CHANGELOG.md if users notice).
   - **Junicode as an optional editor font** (entities are shown as characters since
     0.8.0, set in Junicode).
   - **Cost of the breaking changes:** `syntax.rs`, `tokens.ts`, the grammar, the DSL
-    corpus, the help dialog and the user guide change together. The `.teis` format
-    version goes up, and older DSL is rewritten when loaded. `DSL_RULES` goes up for
-    imported documents. The importer fills the store from `<am>`/`<ex>` pairs and writes
-    short forms where the expansion matches the default. Whole-word `<choice>`
-    abbreviations without `<am>`/`<ex>` still need a DSL form, perhaps `{kgs=konungs}`
-    over the whole word. XML and DSL must still read as
-    the same tokens.
+    corpus, the help dialog and the user guide change together. Imported projects pick up
+    a new way of writing XML as shorthand when opened (`keep_as_written`); after 0.8.0,
+    shorthand typed in new documents that would read differently needs the `.teis`
+    format version raised and a conversion on load. XML and DSL must still read as the
+    same tokens.
 
 ## Distribution
 

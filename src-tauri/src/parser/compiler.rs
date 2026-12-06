@@ -24,7 +24,7 @@
 //! - Character-level tags (`<c type="initial">`) for paleographic markup
 //! - Inline notes from word annotations
 
-use super::ast::Node;
+use super::ast::{Markup, Node};
 use super::lexer::Lexer;
 use super::syntax::unescape;
 use super::wordtokenizer::WordTokenizer;
@@ -61,12 +61,30 @@ pub struct CompilerConfig {
 }
 
 /// The transcription levels a multi-level word is written with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Levels {
     pub facs: bool,
     pub dipl: bool,
     pub norm: bool,
     pub choice: bool,
+    /// The levels markup inside a word is on (facs, dipl, norm), by element
+    /// (a pair's first); markup not in it is on facs and dipl
+    pub inline: std::collections::BTreeMap<String, [bool; 3]>,
+}
+
+impl Default for Levels {
+    /// MENOTA's three, in a `<choice>`.
+    fn default() -> Self {
+        Self { facs: true, dipl: true, norm: true, choice: true, inline: Default::default() }
+    }
+}
+
+/// A level of a multi-level word, for markup inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InlineLevel {
+    Facs = 0,
+    Dipl = 1,
+    Norm = 2,
 }
 
 impl Levels {
@@ -78,7 +96,21 @@ impl Levels {
             dipl: profile.has(Level::Dipl),
             norm: profile.has(Level::Norm),
             choice: profile.choice,
+            inline: profile
+                .inline_levels
+                .iter()
+                .map(|(name, levels)| (name.clone(), Level::ALL.map(|level| levels.contains(&level))))
+                .collect(),
         })
+    }
+
+    /// Whether markup inside a word is on `level`: on the levels the file
+    /// has it on, and always on the one the shorthand shows (facs, or dipl
+    /// without it), so that what was typed stays in the shorthand.
+    fn inline_on(&self, markup: &Markup, level: InlineLevel) -> bool {
+        let shown = if self.facs { InlineLevel::Facs } else if self.dipl { InlineLevel::Dipl } else { InlineLevel::Norm };
+        let name = markup.pair.as_ref().map_or(markup.name.as_str(), |(first, _)| first.as_str());
+        level == shown || self.inline.get(name).map_or(level != InlineLevel::Norm, |on| on[level as usize])
     }
 }
 
@@ -390,11 +422,6 @@ impl<'a> Compiler<'a> {
                 }
                 result
             }
-            Node::Abbreviation { abbr, expansion } => {
-                let abbr = self.nodes_to_xml(&inline_nodes(abbr));
-                let expansion = self.nodes_to_xml(&inline_nodes(expansion));
-                format!("<choice><abbr>{}</abbr><expan>{}</expan></choice>", abbr, expansion)
-            }
             Node::StoredExpansion { mark } => {
                 let node = self.stored(mark);
                 self.node_to_xml(&node)
@@ -424,10 +451,6 @@ impl<'a> Compiler<'a> {
                 }
             }
             Node::Supplied(text) => format!("<supplied>{}</supplied>", self.inline_xml(text)),
-            Node::SuppliedBlock(text) => {
-                let content = self.compile_fragment_from_dsl(text);
-                format!("<supplied>{}</supplied>", content)
-            }
             Node::Deletion(text) => format!("<del>{}</del>", self.inline_xml(text)),
             Node::Addition(text) => format!("<add>{}</add>", self.inline_xml(text)),
             Node::Note(text) => format!("<note>{}</note>", self.escape_xml(&unescape(text))),
@@ -472,9 +495,18 @@ impl<'a> Compiler<'a> {
     }
 
     /// Markup inside a word on one level: its content (and a pair's second
-    /// half) compiled for that level by `level`.
-    fn inline_level(&self, node: &Node, level: impl Fn(&Self, &[Node]) -> String) -> String {
+    /// half) compiled for that level by `level`. On a level the markup isn't
+    /// on (`Levels::inline`), only its content: a pair's first half on facs,
+    /// its second elsewhere.
+    fn inline_level(&self, node: &Node, on: InlineLevel, level: impl Fn(&Self, &[Node]) -> String) -> String {
         let Node::Inline { markup, content, second } = node else { return String::new() };
+        if !self.config.levels.as_ref().map_or(on != InlineLevel::Norm, |levels| levels.inline_on(markup, on)) {
+            let half = match second {
+                Some(second) if on != InlineLevel::Facs => second,
+                _ => content,
+            };
+            return level(self, &inline_nodes(half));
+        }
         let mut xml = markup.open_xml() + &level(self, &inline_nodes(content));
         if let Some(second) = second {
             xml.push_str(&markup.middle_xml());
@@ -571,7 +603,8 @@ impl<'a> Compiler<'a> {
     /// A word's levels as the configuration has them (the part after its
     /// start tag): MENOTA's three in a `<choice>` unless set otherwise.
     fn levels_xml(&self, facs: &str, dipl: &str, norm: &str) -> String {
-        let levels = self.config.levels.unwrap_or(Levels { facs: true, dipl: true, norm: true, choice: true });
+        let default = Levels::default();
+        let levels = self.config.levels.as_ref().unwrap_or(&default);
         let indent = if levels.choice { "    " } else { "  " };
         let mut inner = String::new();
         for (on, name, content) in [(levels.facs, "facs", facs), (levels.dipl, "dipl", dipl), (levels.norm, "norm", norm)] {
@@ -959,7 +992,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The facsimile level represents the manuscript exactly as it appears:
     /// - Entity references are preserved (e.g., `&eth;`)
-    /// - Abbreviations show the abbreviated form only (e.g., `<abbr>w</abbr>`)
+    /// - Abbreviations show the mark only (e.g., `<am>&bar;</am>`)
     /// - Supplied text is omitted (editor's additions not visible in facsimile)
     /// - Gaps show only the gap marker, not supplied readings
     fn nodes_to_facs(&self, nodes: &[Node]) -> String {
@@ -975,9 +1008,6 @@ impl<'a> Compiler<'a> {
             Node::Text(text) => self.escape_xml(&unescape(text)),
             Node::Literal(c) => self.escape_xml(c),
             Node::Entity(name) => format!("&{};", name),
-            Node::Abbreviation { abbr, .. } => {
-                format!("<abbr>{}</abbr>", self.nodes_to_facs(&inline_nodes(abbr)))
-            }
             Node::StoredExpansion { mark } => self.node_to_facs(&self.stored(mark)),
             // The mark as written; nothing where there is none
             Node::Expansion { mark, .. } => {
@@ -996,14 +1026,14 @@ impl<'a> Compiler<'a> {
             }
             // Supplied text isn't in the manuscript; the breaks in it are
             Node::Supplied(text) => self.word_breaks_xml(&inline_nodes(text)),
-            Node::SuppliedBlock(_) | Node::Norm(_) => String::new(),
+            Node::Norm(_) => String::new(),
             Node::Deletion(text) => format!("<del>{}</del>", self.nodes_to_facs(&inline_nodes(text))),
             Node::Addition(text) => format!("<add>{}</add>", self.nodes_to_facs(&inline_nodes(text))),
             Node::Note(text) => format!("<note>{}</note>", self.escape_xml(&unescape(text))),
             Node::Head(_) => String::new(),
             Node::CompoundJoin => " ".to_string(), // Space in facsimile
             Node::Space(_) => self.space_xml(node),
-            Node::Inline { .. } => self.inline_level(node, Self::nodes_to_facs),
+            Node::Inline { .. } => self.inline_level(node, InlineLevel::Facs, Self::nodes_to_facs),
             Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) | Node::HandShift(_) => {
                 self.word_break_tag(node).unwrap_or_default()
             }
@@ -1016,7 +1046,7 @@ impl<'a> Compiler<'a> {
     /// The diplomatic level is a readable interpretation of the manuscript:
     /// - Entities are resolved to their character values
     /// - Combining marks (abbreviation markers) are removed
-    /// - Abbreviations are expanded (e.g., `<expan>world</expan>`)
+    /// - Abbreviations are expanded (e.g., `<ex>onun</ex>`)
     /// - Supplied text is shown with `<supplied>` tags
     fn nodes_to_diplomatic(&self, nodes: &[Node]) -> String {
         let mut output = String::new();
@@ -1052,9 +1082,6 @@ impl<'a> Compiler<'a> {
                 // Final fallback to entity reference
                 format!("&{};", name)
             }
-            Node::Abbreviation { expansion, .. } => {
-                format!("<expan>{}</expan>", self.nodes_to_diplomatic(&inline_nodes(expansion)))
-            }
             Node::StoredExpansion { mark } => self.node_to_diplomatic(&self.stored(mark)),
             // The expansion; a letter with the mark fused into it was written,
             // so its base letter stays outside (`{:kbar:=konun}` is
@@ -1087,14 +1114,14 @@ impl<'a> Compiler<'a> {
                 }
             }
             Node::Supplied(text) => format!("<supplied>{}</supplied>", self.nodes_to_diplomatic(&inline_nodes(text))),
-            Node::SuppliedBlock(_) | Node::Norm(_) => String::new(),
+            Node::Norm(_) => String::new(),
             Node::Deletion(text) => format!("<del>{}</del>", self.nodes_to_diplomatic(&inline_nodes(text))),
             Node::Addition(text) => format!("<add>{}</add>", self.nodes_to_diplomatic(&inline_nodes(text))),
             Node::Note(text) => format!("<note>{}</note>", self.escape_xml(&unescape(text))),
             Node::Head(_) => String::new(),
             Node::CompoundJoin => " ".to_string(), // Space in diplomatic
             Node::Space(_) => self.space_xml(node),
-            Node::Inline { .. } => self.inline_level(node, Self::nodes_to_diplomatic),
+            Node::Inline { .. } => self.inline_level(node, InlineLevel::Dipl, Self::nodes_to_diplomatic),
             Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) | Node::HandShift(_) => {
                 self.word_break_tag(node).unwrap_or_default()
             }
@@ -1190,9 +1217,6 @@ impl<'a> Compiler<'a> {
                 }
                 format!("&{};", name)
             }
-            Node::Abbreviation { expansion, .. } => {
-                format!("<expan>{}</expan>", self.nodes_to_normalized(&inline_nodes(expansion)))
-            }
             // The word as read: the expansion is part of its text
             Node::Expansion { expansion, .. } => self.nodes_to_normalized(&inline_nodes(expansion)),
             Node::StoredExpansion { mark } => self.node_to_normalized(&self.stored(mark)),
@@ -1204,7 +1228,7 @@ impl<'a> Compiler<'a> {
                 _ => String::new(),
             },
             Node::Supplied(text) => format!("<supplied>{}</supplied>", self.nodes_to_normalized(&inline_nodes(text))),
-            Node::SuppliedBlock(_) | Node::Norm(_) => String::new(),
+            Node::Norm(_) => String::new(),
             Node::Deletion(text) => format!("<del>{}</del>", self.nodes_to_normalized(&inline_nodes(text))),
             Node::Addition(text) => format!("<add>{}</add>", self.nodes_to_normalized(&inline_nodes(text))),
             Node::Note(text) => {
@@ -1213,7 +1237,7 @@ impl<'a> Compiler<'a> {
             }
             Node::Head(_) => String::new(),
             Node::CompoundJoin => String::new(),
-            Node::Inline { .. } => self.inline_level(node, Self::nodes_to_normalized),
+            Node::Inline { .. } => self.inline_level(node, InlineLevel::Norm, Self::nodes_to_normalized),
             // Appended after the word by `nodes_to_normalized`
             Node::LineBreak(_) | Node::PageBreak(_) | Node::ColumnBreak(_) => String::new(),
             _ => String::new(),
@@ -1404,10 +1428,6 @@ impl<'a> Compiler<'a> {
                 Node::PageBreak(n) => {
                     output.push_str(&format!("<pb n=\"{}\"/>\n", self.escape_xml(n)));
                 }
-                Node::SuppliedBlock(text) => {
-                    let content = self.compile_normalized_fragment(text);
-                    output.push_str(&format!("<supplied>{}</supplied>", content));
-                }
                 Node::Norm(text) => {
                     output.push_str(&self.compile_normalized_fragment(text));
                 }
@@ -1427,7 +1447,7 @@ impl<'a> Compiler<'a> {
     ///
     /// Used by:
     /// - The patching module to compile newly inserted content
-    /// - Block elements like `.head{content}` and `.supplied{content}`
+    /// - Block elements like `.head{content}`
     ///
     /// Its words are numbered and annotated like the main `compile()`'s.
     pub fn compile_fragment_from_dsl(&mut self, dsl: &str) -> String {
@@ -1519,7 +1539,7 @@ impl<'a> Compiler<'a> {
     }
 }
 
-/// The DSL inside a construct (`.abbr[k:bar:]`) as nodes, so its entities are
+/// The DSL inside a construct (`{k:bar:=…}`) as nodes, so its entities are
 /// compiled like anywhere else; unparseable content stays text.
 fn inline_nodes(dsl: &str) -> Vec<Node> {
     Lexer::new(dsl)

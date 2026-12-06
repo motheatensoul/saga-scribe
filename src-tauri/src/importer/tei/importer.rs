@@ -20,9 +20,9 @@ use crate::metadata::{
     Availability, DateRange, History, Language, Metadata, MsContents, MsIdentifier, Person,
     PhysDesc, PublicationStmt, RespStmt, TitleStmt,
 };
-use crate::document::{find_body as find_tree_body, project_body, project_body_with, Tree};
+use crate::document::{find_body as find_tree_body, project_body_with, Tree};
 use crate::importer::tei::helpers;
-use crate::importer::tei::segments::{ImportedDocument, Segment, SourceSpans, DSL_RULES};
+use crate::importer::tei::segments::ImportedDocument;
 use libxml::tree::{Document, Node, NodeType};
 
 /// Result of parsing a TEI-XML file.
@@ -136,7 +136,7 @@ pub fn parse_with_store(
         };
 
     // Generate DSL from segments (this is the new, segment-aware path)
-    let dsl = crate::importer::tei::extraction::segments_to_dsl(&segments, DSL_RULES);
+    let dsl = crate::importer::tei::extraction::segments_to_dsl(&segments);
 
     // Create the imported document manifest
     let imported_document = ImportedDocument {
@@ -145,7 +145,6 @@ pub fn parse_with_store(
         spans,
         profile: Some(profile),
         abbreviations,
-        dsl_rules: DSL_RULES,
         decisions: Default::default(),
     };
 
@@ -166,163 +165,6 @@ pub fn parse_with_store(
 /// Parses XML without network access, with its entities declared (see [`crate::xml`]).
 fn parse_document(xml_content: &str) -> Result<Document, String> {
     crate::xml::parse(xml_content)
-}
-
-/// Recomputes source spans for a manifest that was saved without them.
-///
-/// Re-extracts the original document and only returns spans if the fresh
-/// extraction produces exactly the stored segments, so spans can never be
-/// attached to the wrong segment.
-pub fn recompute_spans(
-    preamble: &str,
-    original_body_xml: &str,
-    postamble: &str,
-    segments: &[Segment],
-) -> Option<SourceSpans> {
-    let xml = format!("{}{}{}", preamble, original_body_xml, postamble);
-    let tree = Tree::parse(&xml).ok()?;
-    let body = find_tree_body(&tree)?;
-    // The spans are relative to the body's start, which must be where the
-    // stored preamble ends
-    if tree.span(body)?.start != preamble.len() {
-        return None;
-    }
-    let projection = project_body(&tree, body);
-    let fresh = projection.segments;
-    let spans = projection.spans?;
-
-    let same = fresh.len() == segments.len()
-        && fresh
-            .iter()
-            .zip(segments)
-            .all(|(a, b)| a.id() == b.id() && segment_dsl(a) == segment_dsl(b));
-    same.then_some(spans)
-}
-
-/// In [`onto_tree`]'s map of old segments to fresh ones: a segment that the
-/// shorthand doesn't show any more.
-const NOT_SHOWN: usize = usize::MAX;
-
-/// A saved imported document on its file's tree (step 3b of
-/// `docs/DOCUMENT_MODEL.md`): the segments projected afresh from the file,
-/// and the stored shorthand with its unedited words as the projection
-/// writes them.
-pub struct OnTree {
-    pub document: ImportedDocument,
-    pub dsl: String,
-    /// How many places of the shorthand were rewritten
-    pub rewritten: usize,
-    /// The file, parsed
-    pub tree: Tree,
-}
-
-/// Brings `stored` (a saved imported document, whose segments were made
-/// with the import rules of its time) and its shorthand `dsl` onto the
-/// file's tree: the session then works with the segments the current
-/// projection makes, the answers for replaced words move to them, and
-/// `dsl` is rewritten where its unedited words read differently now
-/// ([`rewrite_unedited`]). `None` if the file can't be projected with spans
-/// or doesn't line up with the stored segments; the stored ones are used
-/// then.
-pub fn onto_tree(stored: &ImportedDocument, dsl: &str, preamble: &str, body: &str, postamble: &str) -> Option<OnTree> {
-    use crate::importer::tei::extraction::segments_to_dsl;
-    use crate::importer::tei::patching::rewrite_unedited;
-    let xml = format!("{preamble}{body}{postamble}");
-    let tree = Tree::parse(&xml).ok()?;
-    let tree_body = find_tree_body(&tree)?;
-    if tree.span(tree_body)?.start != preamble.len() {
-        return None;
-    }
-    let profile = stored.profile.clone().unwrap_or_else(|| crate::document::profile::infer(&tree, tree_body));
-    let projection = project_body_with(&tree, tree_body, profile.line_edition.as_deref());
-    let fresh_spans = projection.spans?;
-    let stored_spans = stored.spans.as_ref()?;
-
-    // Old segment → fresh segment, by kind and place in the file; a line
-    // break the shorthand no longer shows (another lineation) is structure
-    // now, at the same place
-    let kind = |s: &Segment| std::mem::discriminant(s);
-    let by_place: std::collections::HashMap<_, usize> = projection
-        .segments
-        .iter()
-        .filter_map(|s| Some(((kind(s), (*fresh_spans.get(s.id())?)?), s.id())))
-        .collect();
-    let structural = std::mem::discriminant(&Segment::Structural { id: 0, xml: String::new(), shown: None });
-    // Where the fresh segments the shorthand shows are, in order
-    let mut shown: Vec<(usize, usize)> = projection
-        .segments
-        .iter()
-        .filter(|s| !matches!(s, Segment::Structural { .. } | Segment::Whitespace { .. } | Segment::HandShift { .. }))
-        .filter_map(|s| *fresh_spans.get(s.id())?)
-        .collect();
-    shown.sort_unstable();
-    let overlaps_shown = |(start, end): (usize, usize)| {
-        let i = shown.partition_point(|&(_, e)| e <= start);
-        shown.get(i).is_some_and(|&(s, _)| s < end)
-    };
-    let fresh_id: std::collections::HashMap<usize, usize> = stored
-        .segments
-        .iter()
-        .filter_map(|s| {
-            let place = (*stored_spans.get(s.id())?)?;
-            let hidden = || matches!(s, Segment::LineBreak { .. }).then(|| by_place.get(&(structural, place))).flatten();
-            // A column break was structure before rules 11
-            let column = std::mem::discriminant(&Segment::ColumnBreak { id: 0, attributes: Default::default() });
-            let shown_since = || {
-                (matches!(s, Segment::Structural { xml, .. } if xml.starts_with("<cb") || xml.contains(":cb")))
-                    .then(|| by_place.get(&(column, place)))
-                    .flatten()
-            };
-            match by_place.get(&(kind(s), place)).or_else(hidden).or_else(shown_since) {
-                Some(&id) => Some((s.id(), id)),
-                // Shown before, but nothing of it is now (supplied text that
-                // held only another lineation's line break): it goes
-                None if !matches!(s, Segment::Structural { .. } | Segment::Whitespace { .. }) && !overlaps_shown(place) => {
-                    Some((s.id(), NOT_SHOWN))
-                }
-                None => None,
-            }
-        })
-        .collect();
-
-    // The store the project has, or (from before there was one) the file's
-    let abbreviations = match stored.abbreviations.is_empty() {
-        true => super::abbreviations::infer(&projection.segments),
-        false => stored.abbreviations.clone(),
-    };
-    let mut segments = projection.segments;
-    super::abbreviations::shorten(&mut segments, &abbreviations);
-    let document = ImportedDocument {
-        segments,
-        is_menota: stored.is_menota,
-        spans: Some(fresh_spans),
-        profile: Some(profile),
-        abbreviations,
-        dsl_rules: DSL_RULES,
-        decisions: stored
-            .decisions
-            .iter()
-            .filter_map(|(id, d)| Some((*fresh_id.get(id).filter(|&&f| f != NOT_SHOWN)?, *d)))
-            .collect(),
-    };
-    let fresh_dsl = segments_to_dsl(&document.segments, DSL_RULES);
-    let unchanged = segments_to_dsl(&stored.segments, stored.dsl_rules) == fresh_dsl
-        && stored.segments.len() == document.segments.len()
-        && fresh_id.iter().all(|(a, b)| a == b);
-    if unchanged {
-        return Some(OnTree { document, dsl: dsl.to_string(), rewritten: 0, tree });
-    }
-    let (dsl, rewritten) = rewrite_unedited(&stored.segments, stored.dsl_rules, &document.segments, dsl, &fresh_id)?;
-    Some(OnTree { document, dsl, rewritten, tree })
-}
-
-fn segment_dsl(segment: &Segment) -> Option<&str> {
-    match segment {
-        Segment::Word { dsl_content, .. } | Segment::Punctuation { dsl_content, .. } => {
-            Some(dsl_content)
-        }
-        _ => None,
-    }
 }
 
 /// Split original XML into preamble/body/postamble sections using string search.
@@ -384,12 +226,6 @@ fn has_menota_structure(body: &Node) -> bool {
         false
     }
     check_node(body)
-}
-
-/// Legacy function for backward compatibility - just returns DSL
-#[allow(dead_code)]
-pub fn parse_dsl_only(xml_content: &str) -> Result<String, String> {
-    parse(xml_content).map(|r| r.dsl)
 }
 
 // ============================================================================

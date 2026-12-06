@@ -4,8 +4,8 @@
 //!
 //! Every node records the byte span it was parsed from, so any node can be
 //! traced back to the exact source text (for diagnostics, and for mapping edits
-//! to the nodes they touch). Block constructs (`.head{}`, `.supplied{}`,
-//! `.norm{}`) contain their parsed children instead of an unparsed string.
+//! to the nodes they touch). Block constructs (`.head{}`, `.norm{}`,
+//! supplied text over several words, `<a b>`) contain their parsed children instead of an unparsed string.
 //!
 //! The parser does not stop at the first syntax error: it records a
 //! [`Diagnostic`] with its position, treats the offending opener as plain text
@@ -20,7 +20,7 @@
 //!
 //! Constructs are recognized by prefix, longest first, as the original lexer
 //! did; see [`Parser::parse_sequence`] for the order. Content of inline
-//! constructs (`-{}-`, `+{}+`, `?{}?`, `^{}`, `<>`, `.abbr[]{}`) is plain text;
+//! constructs (`-{}-`, `+{}+`, `?{}?`, `^{}`, `<>`) is plain text;
 //! content of block constructs is DSL. In notes, as in blocks, only braces
 //! nest, so editorial prose like `^{ð < g}` closes at its brace.
 
@@ -47,17 +47,15 @@ pub enum SyntaxKind {
     LineBreak { number: Option<Span> },
     /// `///n` or `///{n}`
     PageBreak { number: Span },
-    /// `.abbr[abbr]{expansion}`
-    Abbreviation { abbr: Span, expansion: Span },
     /// `{mark=expansion}`: an abbreviation mark and its expansion; `{mark}`
     /// (no expansion) takes it from the abbreviation store
     Expansion { mark: Span, expansion: Option<Span> },
     /// `[...]`, `[...n]`, `[...<dsl>]`, `[...n<dsl>]`
     Gap { quantity: Option<u32>, supplied: Option<Span>, children: Vec<SyntaxNode> },
-    /// `<dsl>`: supplied text, its content parsed into `children`
+    /// `<dsl>`: supplied text inside a word (`kæn<n>a`), its content parsed
+    /// into `children`; with whitespace in it and standing on its own, it is
+    /// `<supplied>` markup around words instead (`<ok maþr>`, `< ok>`)
     Supplied { content: Span, children: Vec<SyntaxNode> },
-    /// `.supplied{dsl}`
-    SuppliedBlock { content: Span, children: Vec<SyntaxNode> },
     /// `-{dsl}-`: deleted text, its content parsed into `children`
     Deletion { content: Span, children: Vec<SyntaxNode> },
     /// `+{dsl}+`: added text, its content parsed into `children`
@@ -189,16 +187,11 @@ fn lower_node(node: &SyntaxNode, source: &str) -> Node {
                 Node::Expansion { mark: text(mark), expansion: text(expansion) }
             }
             SyntaxKind::Expansion { mark, expansion: None } => Node::StoredExpansion { mark: text(mark) },
-            SyntaxKind::Abbreviation { abbr, expansion } => Node::Abbreviation {
-                abbr: text(abbr),
-                expansion: text(expansion),
-            },
             SyntaxKind::Gap { quantity, supplied, .. } => Node::Gap {
                 quantity: *quantity,
                 supplied: supplied.as_ref().map(text),
             },
             SyntaxKind::Supplied { content, .. } => Node::Supplied(text(content)),
-            SyntaxKind::SuppliedBlock { content, .. } => Node::SuppliedBlock(text(content)),
             SyntaxKind::Deletion { content, .. } => Node::Deletion(text(content)),
             SyntaxKind::Addition { content, .. } => Node::Addition(text(content)),
             SyntaxKind::Note { content } => Node::Note(text(content)),
@@ -262,11 +255,24 @@ pub fn unescape(content: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(out)
 }
 
+/// Whether `text` has whitespace that isn't escaped (`hætt\ til` has none).
+fn has_unescaped_whitespace(text: &str) -> bool {
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            chars.next();
+        } else if c.is_whitespace() {
+            return true;
+        }
+    }
+    false
+}
+
 /// Markup that, without spaces in it, is inside a word even on its own.
 pub const INSIDE_WORDS: &[&str] = &["hi", "c", "seg", "surplus", "damage", "subst"];
 
 /// Constructs written `.name{` that aren't markup (`.p` is standalone).
-const NOT_MARKUP: &[&str] = &["p", "supplied", "norm", "abbr"];
+const NOT_MARKUP: &[&str] = &["p", "norm", "abbr"];
 
 /// `.name` followed by `{` (or `[`): markup named `name`, and the length of
 /// `.name`. Names are letters and digits, with at most one prefix (`.me:expunged{`).
@@ -421,22 +427,9 @@ impl<'a> Parser<'a> {
                     flush_text!(start);
                     self.pos += 2;
                     Some((2, Ok(vec![self.node(SyntaxKind::ParagraphBreak, start)])))
-                } else if rest.starts_with(".supplied{") {
-                    flush_text!(start);
-                    Some((10, self.block(start, 10, |content, children| SyntaxKind::SuppliedBlock { content, children })))
                 } else if rest.starts_with(".norm{") {
                     flush_text!(start);
                     Some((6, self.block(start, 6, |content, children| SyntaxKind::Norm { content, children })))
-                } else if rest.starts_with(".abbr[") {
-                    flush_text!(start);
-                    self.pos += 6;
-                    let result = (|| {
-                        let abbr = self.consume_bracketed(']')?;
-                        self.expect('{')?;
-                        let expansion = self.consume_bracketed('}')?;
-                        Ok(vec![self.node(SyntaxKind::Abbreviation { abbr, expansion }, start)])
-                    })();
-                    Some((6, result))
                 } else if let Some((name, len)) = markup_name(rest) {
                     flush_text!(start);
                     Some((1, self.named_markup(start, name, len)))
@@ -469,9 +462,21 @@ impl<'a> Parser<'a> {
                 } else if rest.starts_with('<') && !rest.starts_with("<<") {
                     flush_text!(start);
                     self.pos += 1;
-                    let result = self.consume_until('>').map(|content| {
+                    // Nesting (`<ok <tveir> menn>`)
+                    let result = self.consume_bracketed('>').and_then(|content| {
+                        // With whitespace in it, around words: `<ok maþr>`, `< ok>`
+                        if has_unescaped_whitespace(&self.src[content.clone()]) && !self.glued(start, self.pos) {
+                            let markup = Markup {
+                                name: "supplied".to_string(),
+                                attributes: Vec::new(),
+                                pair: None,
+                                opener: "<".to_string(),
+                                closer: ">".to_string(),
+                            };
+                            return self.markup(start, markup, content, None);
+                        }
                         let children = self.parse_nested(content.clone());
-                        vec![self.node(SyntaxKind::Supplied { content, children }, start)]
+                        Ok(vec![self.node(SyntaxKind::Supplied { content, children }, start)])
                     });
                     Some((1, result))
                 } else if rest.starts_with("-{") {
@@ -892,13 +897,13 @@ mod tests {
 
     #[test]
     fn test_spans_cover_constructs_exactly() {
-        let source = "//1 maþr .abbr[k]{konungr} -{x}- :et: ~//2";
+        let source = "//1 maþr {k=konungr} -{x}- :et: ~//2";
         let tree = parse(source);
         assert!(tree.diagnostics.is_empty());
         let texts: Vec<&str> = tree.nodes.iter().map(|n| &source[n.span.clone()]).collect();
         assert_eq!(
             texts,
-            vec!["//1", " maþr ", ".abbr[k]{konungr}", " ", "-{x}-", " ", ":et:", " ", "~", "//2"]
+            vec!["//1", " maþr ", "{k=konungr}", " ", "-{x}-", " ", ":et:", " ", "~", "//2"]
         );
     }
 
@@ -935,7 +940,7 @@ mod tests {
 
     #[test]
     fn test_recovers_and_reports_every_error_with_position() {
-        let source = "ok -{never closed\nand .abbr[x] then";
+        let source = "ok -{never closed\nand .rdg[x] then";
         let tree = parse(source);
         assert_eq!(tree.diagnostics.len(), 2, "{:?}", tree.diagnostics);
         assert_eq!(

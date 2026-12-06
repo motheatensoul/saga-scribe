@@ -88,8 +88,6 @@ export interface StagedDocument {
   handle: number;
   /** Whether the document has MENOTA levels (me:facs/dipl/norm) */
   isMenota: boolean;
-  /** DSL rules version the document was imported with */
-  dslRules: number;
   /** The editor's answers for replaced words, by the original word's segment id */
   decisions: Record<number, Decision>;
   /** The abbreviation store its shorthand is written with */
@@ -273,8 +271,6 @@ export interface ImportResult {
   words?: ImportedWord[];
   /** Indicates imported mode for round-trip fidelity */
   isImportedMode?: boolean;
-  /** Why the file isn't well-formed XML, if it isn't (it was imported as libxml2 repaired it) */
-  notWellFormed?: string;
 }
 
 /**
@@ -658,29 +654,21 @@ export interface ProjectManifest {
   modified: string;
 }
 
-export interface LemmaConfirmation {
-  lemma: string;
-  msa: string;
-  normalized?: string;
-}
-
 export interface ProjectData {
   source: string;
   output: string;
-  /** Legacy lemma confirmations (for backward compat) */
-  confirmations: Record<number, LemmaConfirmation>;
   manifest: ProjectManifest;
-  /** Optional manuscript metadata (new in v1.1) */
+  /** Optional manuscript metadata */
   metadata?: import("$lib/types/metadata").Metadata;
-  /** Full annotation set (new in v1.2) */
+  /** Full annotation set */
   annotations?: import("$lib/types/annotations").AnnotationSet;
   /** The imported document, staged in the backend (imported projects) */
   imported?: StagedDocument;
   /** Annotations dropped because their words weren't found in the saved file any more */
   unplacedAnnotations?: number;
-  /** The abbreviation store (2.0) */
+  /** The abbreviation store */
   abbreviations?: Record<string, string[]>;
-  /** Places of the shorthand rewritten to read as the file is imported now (a project saved with older rules) */
+  /** Places of the shorthand rewritten to read as the saved file is imported now (changed outside the app, or written differently by this version) */
   rewritten?: number;
 }
 
@@ -692,7 +680,6 @@ export async function saveProject(
   path: string,
   source: string,
   output: string,
-  confirmationsJson: string,
   templateId: string,
   metadataJson?: string,
   annotationsJson?: string,
@@ -705,7 +692,6 @@ export async function saveProject(
     path,
     source,
     output,
-    confirmationsJson,
     templateId,
     metadataJson,
     annotationsJson,

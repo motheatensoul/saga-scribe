@@ -12,7 +12,7 @@
 //!
 //! ### Stage 1: Lexical Analysis ([`Lexer`])
 //! The lexer tokenizes the DSL input into an abstract syntax tree (AST). It recognizes
-//! DSL constructs like `//` (line breaks), `.abbr[]{}`(abbreviations), `[...]` (gaps),
+//! DSL constructs like `//` (line breaks), `{mark=expansion}` (abbreviations), `[...]` (gaps),
 //! and `:entity:` (entity references).
 //!
 //! ### Stage 2: Word Tokenization ([`WordTokenizer`])
@@ -31,7 +31,6 @@
 //! | `//n` | `<lb n="n"/>` | Numbered line break |
 //! | `///n` | `<pb n="n"/>` | Page break |
 //! | `{m=e}` | `<am>m</am>` on facs, `<ex>e</ex>` on dipl | Abbreviation mark and expansion |
-//! | `.abbr[a]{b}` | `<choice><abbr>a</abbr><expan>b</expan></choice>` | Whole-word abbreviation |
 //! | `[...]` | `<gap/>` | Gap/lacuna |
 //! | `[...3]` | `<gap quantity="3"/>` | Gap with character count |
 //! | `[...<txt>]` | `<gap/><supplied>txt</supplied>` | Gap with supplied reading |
@@ -84,12 +83,6 @@ mod compiler;
 mod lexer;
 pub mod syntax;
 mod wordtokenizer;
-
-#[cfg(test)]
-mod legacy_lexer;
-
-#[cfg(test)]
-mod differential_tests;
 
 #[cfg(test)]
 mod corpus_tests;

@@ -39,7 +39,7 @@ use crate::parser::syntax::break_number_dsl;
 use crate::importer::tei::extraction::segments_to_dsl;
 use crate::importer::tei::apply::{apply_to_tree, TreeSource};
 use crate::importer::tei::helpers;
-use crate::importer::tei::segments::{Decision, ImportedDocument, Segment, DSL_RULES};
+use crate::importer::tei::segments::{Decision, ImportedDocument, Segment};
 use crate::importer::tei::source_map::{set_tag_attribute, tag_attribute, tag_length};
 use crate::identity::{
     carry, diff_range, is_token, matched_tokens, node_to_dsl, spanned_dsl_tokens, Edit, Guidance,
@@ -96,12 +96,8 @@ pub enum PatchOperation {
 ///
 /// Returns an error if the edited DSL does not parse.
 #[cfg(test)]
-pub fn compute_patches(
-    segments: &[Segment],
-    dsl_rules: u32,
-    edited_dsl: &str,
-) -> Result<Vec<PatchOperation>, String> {
-    Patcher::new(segments, dsl_rules)
+pub fn compute_patches(segments: &[Segment], edited_dsl: &str) -> Result<Vec<PatchOperation>, String> {
+    Patcher::new(segments)
         .compute(edited_dsl, None)
         .map(|(patches, _)| patches)
 }
@@ -115,9 +111,10 @@ pub fn compute_patches(
 ///
 /// With [`Guidance`] (the editor's changes since the last compile), tokens
 /// outside the changed ranges keep their identity outright, and only tokens
-/// in a changed range are matched by comparison, locally. Without it (first
-/// compile, or out-of-step guidance), the whole document is compared with
-/// the original, which can mix up identical neighbouring words.
+/// in a changed range are matched by comparison, locally. Without it
+/// (out-of-step guidance), the whole document is compared with the last
+/// compile's, or on the first compile with the original, which can mix up
+/// identical neighbouring words.
 pub struct Patcher {
     original_dsl: String,
     original: OriginalTokens,
@@ -132,9 +129,9 @@ pub struct Patcher {
 }
 
 impl Patcher {
-    pub fn new(segments: &[Segment], dsl_rules: u32) -> Self {
-        let original_dsl = segments_to_dsl(segments, dsl_rules);
-        let original = OriginalTokens::build(segments, &original_dsl, dsl_rules);
+    pub fn new(segments: &[Segment]) -> Self {
+        let original_dsl = segments_to_dsl(segments);
+        let original = OriginalTokens::build(segments, &original_dsl);
         let token_of_segment = original
             .units
             .iter()
@@ -158,10 +155,10 @@ impl Patcher {
     /// as `token`: the word's XML was set in the word panel, and `segments`
     /// (with `id`'s shorthand changed) are the document's now. `false` if
     /// the segment isn't such a word.
-    pub fn set_original(&mut self, id: usize, token: &str, segments: &[Segment], dsl_rules: u32) -> bool {
+    pub fn set_original(&mut self, id: usize, token: &str, segments: &[Segment]) -> bool {
         let Some(&i) = self.movable.get(&id) else { return false };
         self.original.tokens[i] = token.to_string();
-        self.original_dsl = segments_to_dsl(segments, dsl_rules);
+        self.original_dsl = segments_to_dsl(segments);
         true
     }
 
@@ -219,7 +216,10 @@ impl Patcher {
             return Ok((Vec::new(), state));
         }
 
-        let carried = carry(previous, guidance, edited_dsl, &tokens, &spans);
+        // Guidance that doesn't fit: the previous compile, compared (closer
+        // than the original, and it knows the tokens added since import)
+        let carried = carry(previous, guidance, edited_dsl, &tokens, &spans)
+            .or_else(|| previous.map(|previous| crate::identity::compare(previous, &tokens)));
         let origin: Vec<Option<usize>> = match &carried {
             // Original tokens are those with an original ID
             Some(ids) => ids
@@ -479,268 +479,6 @@ impl Patcher {
     }
 }
 
-/// `dsl`, shorthand written against `old` (the segments of a project saved
-/// with older import rules, `old_rules`), with its unedited words written as
-/// the current rules write `fresh` (the same file projected now); edited and
-/// added words, and the layout, stay as typed (`docs/DOCUMENT_MODEL.md`,
-/// "Keeping the shorthand as written"). `fresh_id` maps `old`'s segment IDs
-/// to `fresh`'s (by where they are in the file). Also returns how many places
-/// were rewritten. `None` if `dsl` doesn't parse.
-///
-/// Tokens are matched in groups: the old tokens of a group and the fresh
-/// ones cover the same segments. A group is rewritten if all its old tokens
-/// are unedited and next to each other in `dsl`.
-pub fn rewrite_unedited(
-    old: &[Segment],
-    old_rules: u32,
-    fresh: &[Segment],
-    dsl: &str,
-    fresh_id: &HashMap<usize, usize>,
-) -> Option<(String, usize)> {
-    use crate::importer::tei::extraction::segments_to_placed_dsl;
-    let (old_dsl, old_places) = segments_to_placed_dsl(old, old_rules);
-    let (fresh_dsl, fresh_places) = segments_to_placed_dsl(fresh, DSL_RULES);
-    let (old_tokens, old_spans) = spanned_dsl_tokens(&old_dsl).ok()?;
-    let (fresh_tokens, fresh_spans) = spanned_dsl_tokens(&fresh_dsl).ok()?;
-    let (tokens, spans) = spanned_dsl_tokens(dsl).ok()?;
-
-    // Which old token each unedited token of `dsl` is
-    let a: Vec<&str> = old_tokens.iter().map(String::as_str).collect();
-    let b: Vec<&str> = tokens.iter().map(String::as_str).collect();
-    let mut edits = Vec::with_capacity(a.len().max(b.len()));
-    diff_range(&a, &b, 0, 0, &mut edits);
-    let mut kept_at: HashMap<usize, usize> = HashMap::new();
-    // Also the edited ones: which token of `dsl` each old token became
-    let mut became: HashMap<usize, usize> = HashMap::new();
-    let mut j = 0;
-    for edit in &edits {
-        match *edit {
-            Edit::Keep(i) => {
-                kept_at.insert(i, j);
-                became.insert(i, j);
-                j += 1;
-            }
-            Edit::Replace(i, k) => {
-                became.insert(i, k);
-                j = k + 1;
-            }
-            Edit::Insert(k) => j = k + 1,
-            Edit::Delete(_) => {}
-        }
-    }
-
-    // The tokens each segment's shorthand is in
-    let tokens_of = |places: &[(usize, std::ops::Range<usize>)], spans: &[std::ops::Range<usize>]| {
-        let mut of: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (segment, range) in places {
-            let first = spans.partition_point(|s| s.end <= range.start);
-            for (t, span) in spans.iter().enumerate().skip(first) {
-                if span.start >= range.end.max(range.start + 1) {
-                    break;
-                }
-                of.entry(*segment).or_default().push(t);
-            }
-        }
-        of
-    };
-    let old_of = tokens_of(&old_places, &old_spans);
-    let fresh_of = tokens_of(&fresh_places, &fresh_spans);
-
-    // Groups: old tokens (0..m) and fresh tokens (m..) joined by segments
-    let (m, n) = (old_tokens.len(), fresh_tokens.len());
-    let mut parent: Vec<usize> = (0..m + n).collect();
-    fn find(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
-    let union = |parent: &mut Vec<usize>, x: usize, y: usize| {
-        let (a, b) = (find(parent, x), find(parent, y));
-        parent[a] = b;
-    };
-    let mut broken = vec![false; m + n];
-    let mut covered = vec![false; m + n];
-    for (segment, olds) in &old_of {
-        let fresh = fresh_id.get(segment);
-        let freshes = fresh.and_then(|s| fresh_of.get(s));
-        for &o in olds {
-            covered[o] = true;
-            match (fresh, freshes) {
-                (_, Some(freshes)) => {
-                    for &f in freshes {
-                        covered[m + f] = true;
-                        union(&mut parent, o, m + f);
-                    }
-                }
-                // The segment is still there, but no longer shown (a line
-                // break of another lineation): the token goes
-                (Some(_), None) => {}
-                (None, None) => broken[o] = true,
-            }
-        }
-    }
-    let mapped: std::collections::HashSet<usize> = fresh_id.values().copied().collect();
-    for (segment, freshes) in &fresh_of {
-        if !mapped.contains(segment) {
-            for &f in freshes {
-                broken[m + f] = true;
-            }
-        }
-    }
-    let mut groups: HashMap<usize, (Vec<usize>, Vec<usize>, bool)> = HashMap::new();
-    for x in 0..m + n {
-        let root = find(&mut parent, x);
-        let group = groups.entry(root).or_default();
-        if x < m {
-            group.0.push(x);
-        } else {
-            group.1.push(x - m);
-        }
-        // A token of no segment (shouldn't be) can't be placed
-        group.2 |= broken[x] || !covered[x];
-    }
-
-    let mut replacements: Vec<(std::ops::Range<usize>, &str)> = Vec::new();
-    // Fresh tokens of markup that had none before
-    let mut new_markup: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    for segment in fresh {
-        if !matches!(segment, Segment::Structural { shown: Some(_), .. } | Segment::ColumnBreak { .. } | Segment::HandShift { .. }) {
-            continue;
-        }
-        let Some(&[f]) = fresh_of.get(&segment.id()).map(Vec::as_slice) else { continue };
-        let root = find(&mut parent, m + f);
-        if groups.get(&root).is_some_and(|(olds, _, _)| olds.is_empty()) {
-            new_markup.insert(f);
-        }
-    }
-    // Such markup inside a run of a group, rewritten with it
-    let mut in_runs: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    // Where in `dsl` each fresh token of an unedited group is
-    let mut stored_at: std::collections::BTreeMap<usize, std::ops::Range<usize>> = Default::default();
-    for (olds, freshes, broken) in groups.values() {
-        if *broken || olds.is_empty() || freshes.is_empty() {
-            continue;
-        }
-        let at: Vec<usize> = olds.iter().filter_map(|i| became.get(i).copied()).collect();
-        let (Some(&first), Some(&last)) = (at.iter().min(), at.iter().max()) else { continue };
-        let range = spans[first].start..spans[last].end;
-        for &f in freshes {
-            stored_at.insert(f, range.clone());
-        }
-    }
-    for (olds, freshes, broken) in groups.values() {
-        if *broken || olds.is_empty() {
-            continue;
-        }
-        if freshes.is_empty() {
-            // No longer shown: removed with the space after it, if unedited
-            let Some(&j) = (olds.len() == 1).then(|| kept_at.get(&olds[0])).flatten() else { continue };
-            let after = dsl[spans[j].end..].len() - dsl[spans[j].end..].trim_start_matches([' ', '\t']).len();
-            replacements.push((spans[j].start..spans[j].end + after, ""));
-            continue;
-        }
-        // Every old token unedited, and next to each other in `dsl`
-        let Some(at) = olds.iter().map(|i| kept_at.get(i).copied()).collect::<Option<Vec<usize>>>() else { continue };
-        let consecutive = |v: &[usize]| v.windows(2).all(|w| w[1] == w[0] + 1);
-        // Fresh tokens next to each other, or with new markup between them
-        let fresh_run = freshes.windows(2).all(|w| (w[0] + 1..w[1]).all(|f| new_markup.contains(&f)));
-        if !consecutive(&at) || !fresh_run {
-            continue;
-        }
-        for w in freshes.windows(2) {
-            in_runs.extend(w[0] + 1..w[1]);
-        }
-        let (first, last) = (freshes[0], freshes[freshes.len() - 1]);
-        let text = fresh_dsl.get(fresh_spans[first].start..fresh_spans[last].end)?;
-        let range = spans[at[0]].start..spans[at[at.len() - 1]].end;
-        if dsl.get(range.clone()) != Some(text) {
-            replacements.push((range, text));
-        }
-    }
-    // Markup shown now that wasn't before (rules 10): its tokens go in
-    // where they stand among the unedited tokens, a start before the next,
-    // an end (or a pair's `=`) after the one before. Inside a run of
-    // tokens that were one before (`///3vtil`, rules 1), it comes with the
-    // run's new text.
-    let mut added: Vec<(usize, usize, String)> = Vec::new();
-    for segment in fresh {
-        // Markup, or a token shown since (a column break, a change of hand:
-        // set apart on both sides)
-        let (shown, apart) = match segment {
-            Segment::Structural { shown: Some(shown), .. } => (shown.clone(), false),
-            Segment::ColumnBreak { .. } | Segment::HandShift { .. } => {
-                let Some(text) = segment_token_text(segment) else { continue };
-                (text, true)
-            }
-            _ => continue,
-        };
-        let Some(&[f]) = fresh_of.get(&segment.id()).map(Vec::as_slice) else { continue };
-        if !new_markup.contains(&f) || in_runs.contains(&f) {
-            continue;
-        }
-        // Its neighbours (other new markup aside): a start goes before the
-        // next if that is in `dsl`, else after the one before; an end the
-        // other way round
-        let next = (f + 1..n).find(|g| !new_markup.contains(g));
-        let previous = (0..f).rev().find(|g| !new_markup.contains(g));
-        let before_next = next.and_then(|g| stored_at.get(&g)).map(|r| r.start);
-        let after_previous = previous.and_then(|g| stored_at.get(&g)).map(|r| r.end);
-        let opens = apart || shown.ends_with('{');
-        let at = match (opens, before_next, after_previous) {
-            (true, Some(at), _) | (true, None, Some(at)) | (false, _, Some(at)) | (false, Some(at), None) => at,
-            (true, None, None) | (false, None, None) => {
-                // Neither neighbour unedited: the nearest unedited token
-                match if opens { stored_at.range(f + 1..).next() } else { stored_at.range(..f).next_back() } {
-                    Some((_, range)) if opens => range.start,
-                    Some((_, range)) => range.end,
-                    None => return None,
-                }
-            }
-        };
-        // Never before markup added before it (an empty `*{}*`)
-        let at = added.last().map_or(at, |&(last, _, _)| at.max(last));
-        let joins = |c: Option<char>| c.is_some_and(|c| !c.is_whitespace() && c != '{' && c != '=');
-        let text = if apart {
-            let before = if dsl[..at].ends_with(char::is_whitespace) || at == 0 { "" } else { "\n" };
-            let after = if dsl[at..].starts_with(char::is_whitespace) { "" } else { " " };
-            format!("{before}{shown}{after}")
-        } else if opens && super::extraction::spaced_opener(&shown) {
-            let before = if joins(dsl[..at].chars().next_back()) { " " } else { "" };
-            format!("{before}{shown} ")
-        } else if opens && joins(dsl[..at].chars().next_back()) {
-            format!(" {shown}")
-        } else if !opens && dsl[at..].chars().next().is_some_and(|c| !c.is_whitespace() && c != '}' && c != '=') {
-            format!("{shown} ")
-        } else {
-            shown.clone()
-        };
-        added.push((at, f, text));
-    }
-    // Markup added goes before a replacement at its place (a start) and
-    // after one ending there (an end); several in the order they stand
-    let count = replacements.len() + added.len();
-    let mut replacements: Vec<(std::ops::Range<usize>, usize, &str)> = replacements
-        .into_iter()
-        .map(|(range, text)| (range, usize::MAX, text))
-        .chain(added.iter().map(|(at, f, text)| (*at..*at, *f, text.as_str())))
-        .collect();
-    replacements.sort_by_key(|(range, f, _)| (range.start, range.end, *f));
-    let mut out = String::with_capacity(dsl.len() + 64);
-    let mut from = 0;
-    for (range, _, text) in &replacements {
-        if range.start < from {
-            return None;
-        }
-        out.push_str(&dsl[from..range.start]);
-        out.push_str(text);
-        from = range.end;
-    }
-    out.push_str(&dsl[from..]);
-    Some((out, count))
-}
-
 /// The shorthand `stored` (saved with a project) with the places where it
 /// doesn't read as `projected` (the saved file projected now) rewritten from
 /// the projection: the XML wins, the rest keeps its layout
@@ -983,14 +721,10 @@ struct OriginalTokens {
 }
 
 impl OriginalTokens {
-    fn build(segments: &[Segment], original_dsl: &str, dsl_rules: u32) -> Self {
+    fn build(segments: &[Segment], original_dsl: &str) -> Self {
         let per_segment: Vec<(usize, Vec<String>)> = segments
             .iter()
             .filter_map(|seg| {
-                // Before rules 11, changes of hand weren't shown
-                if dsl_rules < 11 && matches!(seg, Segment::HandShift { .. }) {
-                    return None;
-                }
                 let text = segment_token_text(seg)?;
                 let tokens = parse_dsl_to_tokens(&text).unwrap_or_else(|_| vec![text]);
                 (!tokens.is_empty()).then(|| (seg.id(), tokens))
@@ -1525,8 +1259,12 @@ pub(super) enum MarkupPart {
 
 /// The markup part `token` is, if it is one.
 pub(super) fn markup_token(token: &str) -> Option<MarkupPart> {
-    if matches!(token, "}" | "}*") {
+    // `<…>` around words is supplied text (`<ok maþr>`)
+    if matches!(token, "}" | "}*" | ">") {
         return Some(MarkupPart::Close);
+    }
+    if token == "<" {
+        return Some(MarkupPart::Open);
     }
     let open = token.ends_with('{')
         && !token.contains(char::is_whitespace)
@@ -1539,7 +1277,7 @@ pub(super) fn markup_segment(segment: &Segment) -> Option<MarkupPart> {
     let Segment::Structural { shown: Some(shown), .. } = segment else { return None };
     Some(match shown.as_str() {
         "=" => MarkupPart::Middle,
-        s if s.ends_with('{') => MarkupPart::Open,
+        s if s.ends_with('{') || s.starts_with('<') => MarkupPart::Open,
         _ => MarkupPart::Close,
     })
 }
@@ -1564,7 +1302,7 @@ fn separate_markup_edits(segments: &[Segment], patches: &[PatchOperation]) -> Ve
             continue;
         };
         let was = markup.get(segment_id).copied();
-        let chunks: Vec<&str> = new_dsl.split(' ').collect();
+        let chunks = split_tokens(new_dsl);
         let has_markup = chunks.iter().any(|c| markup_token(c).is_some());
         if was.is_none() && !has_markup {
             out.push(patch.clone());
@@ -1609,6 +1347,28 @@ fn separate_markup_edits(segments: &[Segment], patches: &[PatchOperation]) -> Ve
         }
     }
     out
+}
+
+/// `dsl` (a modified segment's tokens) split at its spaces, but not those
+/// inside braces or brackets (a note, `^{k < g}`) or escaped.
+fn split_tokens(dsl: &str) -> Vec<&str> {
+    let mut chunks = Vec::new();
+    let (mut depth, mut start, mut escaped) = (0usize, 0, false);
+    for (i, c) in dsl.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = depth.saturating_sub(1),
+            ' ' if depth == 0 => {
+                chunks.push(&dsl[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    chunks.push(&dsl[start..]);
+    chunks
 }
 
 /// Checks that markup edits are ones the tree can take: a start and end

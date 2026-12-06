@@ -107,8 +107,6 @@ impl TreeSource {
     /// # Errors
     ///
     /// If the file has no spans, or a segment isn't where its span says.
-    /// segment by its span (relative to the body). `None` if the file has
-    /// no spans or a segment with a span isn't where it says.
     pub fn new(preamble: &str, body: &str, postamble: &str, segments: &[Segment], spans: &[Option<(usize, usize)>]) -> Result<Self, String> {
         let tree = Tree::parse(&format!("{preamble}{body}{postamble}"))?;
         Self::on(tree, preamble.len(), postamble.len(), segments, spans)
@@ -853,10 +851,14 @@ fn pair_names(opener: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// The element markup's start (`.q{`, `*{`, `.rdg[A]{`) stands for.
+/// The element markup's start (`.q{`, `*{`, `.rdg[A]{`, `<`) stands for.
 fn markup_element(opener: &str) -> Option<Element> {
-    let closer = if opener == "*{" { "}*" } else { "}" };
-    let source = format!("{opener}x{closer}");
+    let source = match opener {
+        "*{" => "*{x}*".to_string(),
+        // Around words, supplied text has whitespace in it
+        _ if opener.starts_with('<') => "< x>".to_string(),
+        _ => format!("{opener}x}}"),
+    };
     let tree = crate::parser::syntax::parse(&source);
     let [node] = tree.nodes.as_slice() else { return None };
     let crate::parser::syntax::SyntaxKind::Markup { markup, .. } = &node.kind else { return None };

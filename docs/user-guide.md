@@ -74,12 +74,13 @@ complete edition. Changing the template before there is anything in the document
 its file anew from the new template.
 
 `document.xml` is the file with your edits: what you didn't edit is in it exactly as it
-was, in the file you imported or as it was last saved. Projects saved before, with the
-compiled XML (`output.xml`), are opened as before, and their file is made from that
-shorthand when they are first compiled. When the project is opened, the shorthand is
-compared with that file, and any place where it doesn't read as the file is rewritten from
-it (the log says how many). Projects saved with Saga-Scribe 0.8 can't be opened with
-earlier versions.
+was, in the file you imported or as it was last saved. A new document's project holds its
+compiled XML (`output.xml`) instead, and its file is made from the shorthand when it is
+first compiled after opening. When the project is opened, the shorthand is compared with
+that file, and any place where it doesn't read as the file is rewritten from it (the log
+says how many). Projects saved with Saga-Scribe 0.8 can't be opened with earlier versions,
+and Saga-Scribe 0.8 doesn't open projects saved with earlier versions: export their TEI-XML
+there and import it instead.
 
 **Open** (**Ctrl+O**) opens a project, or a plain shorthand file (`.dsl` or `.txt`).
 **Save** (**Ctrl+S**) saves the project; the first save asks for a location. Projects saved
@@ -122,11 +123,22 @@ written by the scribe (`:para:`), not a paragraph break.
 [...3]       Gap of about three characters
 [...3<ab>]   Gap with supplied text
 <abc>        Supplied text (it can contain shorthand: kæn<n~//14:thorn:>a)
+<ok maþr>    Supplied text over several words (around them, each still a word)
 -{abc}-      Deletion
 +{abc}+      Addition
 ?{abc}?      Unclear reading
 ^{note}      Note
 ```
+
+Supplied text with a space in it, standing on its own, goes around the words in it:
+`<ok maþr>` is `<supplied><w>ok</w> <w>maþr</w></supplied>`, and `< ok>` (a space after `<`)
+is one whole word supplied. Without a space, or attached to letters, it is inside the word:
+`<ok>` is `<w><supplied>ok</supplied></w>`, `kæn<n>a` is `<w>kæn<supplied>n</supplied>a</w>`.
+A space inside one word's supplied text is escaped: `<hætt\ til>` is
+`<w><supplied>hætt til</supplied></w>`.
+In imported files, supplied text around words is shown the same way; typed, it wraps the
+words, and deleting its `<` and `>` leaves them as they are. (`.supplied{…}`, which this
+used to be written as, is now markup like any element's.)
 
 Supplied text, deletions, additions and unclear readings can contain shorthand: entities,
 gaps, line breaks and abbreviations (`þ?{:er:}?`, `-{ny[...]}-`). A note is plain text.
@@ -161,8 +173,9 @@ ${abc}       Surplus text (<surplus>)
 
 Where the markup stands on its own between words, it goes around the words it holds,
 each still a word of its own (`.psname{.fname{Ari} fróði}` is a `<persName>` around two
-`<w>`). Attached to letters, it is inside the word (`*{A}*nnat` is `<w><hi>A</hi>nnat</w>`,
-on each level of a MENOTA word). Markup that belongs to a word's text (`*{…}*`, `&{…}`,
+`<w>`). Attached to letters, it is inside the word (`*{A}*nnat` is `<w><hi>A</hi>nnat</w>`;
+in a MENOTA word, on the facsimile and diplomatic levels, while the normalized level gets
+the text: `Annat`; a pair's normalized level gets its second half). Markup that belongs to a word's text (`*{…}*`, `&{…}`,
 `${…}`, `.c{…}`, `.damage{…}`, `.subst{…}` and the pairs) is inside the word also on its
 own, as long as there is no space in it: `*{ok}*` is `<w><hi>ok</hi></w>`, `*{ ok}*` is
 `<hi><w>ok</w></hi>`. Markup around words can't contain a paragraph break
@@ -216,8 +229,10 @@ has its expansions, the default first. An expansion written out always wins over
 
 The store is saved with the project (`abbreviations.json`).
 
-The older form `.abbr[kgs]{konungs}`, for a whole word, still works and is encoded as
-`<choice><abbr>kgs</abbr><expan>konungs</expan></choice>`. When a TEI file is imported, its
+A whole abbreviated word is `{kgs=konungs}`. The mark may hold shorthand, such as an
+unclear reading (`{f?{:rabar:}?=fra}`); an `=` in it as text is written `\=`. In files whose
+abbreviations are `<choice><abbr>…</abbr><expan>…</expan></choice>`, that is how they are
+written. When a TEI file is imported, its
 `<am>` and `<ex>` are written as `{mark=expansion}` where they stand in the word, in the
 word's facsimile text; where the diplomatic level has other letterforms (`ꝼ` and `f`), it
 keeps them. Where a mark and its expansion stand at different letters (`kn¯gs` and
@@ -592,10 +607,10 @@ shorthand then shows the line breaks of one of them as `//n`, the manuscript's i
 one; the others are kept in the file as they are. **Lineations** in the same dialog
 chooses another one, or all of them; changing it imports the file again.
 
-A file that isn't well-formed XML (an unclosed element, say) is still imported, as the XML
-parser repairs it, but the [log](#logs-and-reporting-problems) shows a warning with the parser's first error and
-its line. Check the text around that line: the repair may have moved or dropped markup
-there.
+A file that isn't well-formed XML (an unclosed element, say) isn't imported: the error
+says the line and column of the XML parser's first error. Fix the file there and import
+it again. (Imported as the parser would repair it, the file could lose or move markup
+without anyone noticing.)
 
 Each word, numeral and punctuation mark of the file is one word of the shorthand, so that
 Saga-Scribe knows which element an edit belongs to. Where the file has two of them with
@@ -619,7 +634,11 @@ start, `=` and end together; the words of both halves stay). Projects imported b
 Inside a word, `<hi>`, `<c>`, `<seg>`, `<surplus>`, `<damage>` and a `<sic>`/`<corr>` pair
 are shown where they stand (`*{A}*nnat`, `.c{S}tephan`, `mikill.corr{mikit=mikit}`) when they
 cover part of the word; markup over the whole word stays hidden there (it would read as
-markup around the word), as does markup on the other levels, which an edit keeps.
+markup around the word), as does markup on the other levels, which an edit keeps. Markup typed inside a word goes on the
+levels the file has that kind of markup on (a file with `<hi>` on the facsimile and
+diplomatic levels gets it there, the normalized level gets the text), and always on the
+level the shorthand shows; markup the file doesn't have yet goes on the facsimile and
+diplomatic levels.
 
 The original file is kept and only edited passages are rewritten when the document is
 saved or exported (so are a new document's, once its file is made):
@@ -649,8 +668,7 @@ saved or exported (so are a new document's, once its file is made):
   change the XML below. **Apply** sets the word in the
   file and puts its shorthand in the editor; the XML must be a single, well-formed element
   of the same kind (a `<w>` stays a `<w>`). A word added in the shorthand can be edited
-  this way once the project has been saved and opened again. (In a new document, any word
-  can be: see [Projects and files](#projects-and-files).)
+  this way right away; later edits of it are merged into the XML set.
 - The word panel's **Markup** tab lists the elements of the file around the word (its
   sentence, quotation, name, paragraph, division), in it (`<hi>`, `<c>`, `<ex>`) and right
   before it (the line or page break that starts its line, a note), each with its
