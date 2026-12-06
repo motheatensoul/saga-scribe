@@ -206,4 +206,11 @@ when it is done (and record it in CHANGELOG.md if users notice).
   webkit2gtk 2.0) and our own Linux code use the GTK 3 bindings, whose last release is
   0.18, so it can't be updated until Tauri moves to GTK 4. Saga-Scribe doesn't use
   `VariantStrIter`.
+- **Nightly Flatpak metainfo** (maintainer, `flatpak/`): a nightly Flatpak's AppStream
+  data still lists the last release as its newest, so software centres show that version
+  rather than the nightly. The app itself shows `nightly-<commit>` (Help > About). To
+  fix it, the manifest would need to add a development release for the nightly to the
+  installed metainfo; the CI build-flatpak job knows the name as
+  `SAGA_SCRIBE_BUILD_VERSION`, but flatpak-builder doesn't pass the job's environment
+  into the build, so it would have to reach the manifest another way (e.g. a file).
 - **Flatpak remote**: As mentioned in the documentation, flathub distribution, if desired, would require the flatpak manifest and all related files to be untouched by agents. Given the rather specialized use-case for the app (almost 0 usage to someone not working with manuscripts, so basically worthless to genpop), setting up a flatpak remote on the server would probably be best for ensuring updates.

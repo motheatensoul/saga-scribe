@@ -37,12 +37,22 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.draft.outputs.id }}
+      build_version: ${{ steps.name.outputs.build_version }}
     env:
       GH_TOKEN: ${{ secrets.PAT_TOKEN }}
       REPO: ${{ github.repository }}
       SHA: ${{ inputs.ref }}
       BRANCH: ${{ inputs.branch }}
     steps:
+      # The version the app shows: nightly-<commit> for nightlies; empty (the
+      # app's own vX.Y.Z) for builds that aren't published
+      - name: Name the build
+        id: name
+        run: |
+          if [ "$PUBLISH" = true ]; then
+            echo "build_version=nightly-${SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Remove drafts left by failed nightly builds
         if: env.PUBLISH == 'true'
         run: |
@@ -85,6 +95,9 @@ jobs:
           - platform: 'windows-latest'
             args: ''
     runs-on: ${{ matrix.platform }}
+    env:
+      # Read by vite.config.ts and src-tauri/src/perf.rs
+      SAGA_SCRIBE_BUILD_VERSION: ${{ needs.prepare-nightly.outputs.build_version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -126,11 +139,14 @@ jobs:
           args: ${{ matrix.args }}
 
   build-flatpak:
-    needs: test-tauri
+    needs: [prepare-nightly, test-tauri]
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
+    env:
+      # Read by vite.config.ts when building the frontend
+      SAGA_SCRIBE_BUILD_VERSION: ${{ needs.prepare-nightly.outputs.build_version }}
 
     steps:
       - uses: actions/checkout@v5

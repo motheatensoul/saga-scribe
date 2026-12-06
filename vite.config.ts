@@ -3,8 +3,16 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import pkg from './package.json' with { type: 'json' };
+
+// The version the app shows (Help > About). CI sets SAGA_SCRIBE_BUILD_VERSION
+// for nightlies (nightly-<commit>); other builds are v<package version>
+const appVersion = process.env.SAGA_SCRIBE_BUILD_VERSION?.trim() || `v${pkg.version}`;
 
 export default defineConfig({
+	define: {
+		__APP_VERSION__: JSON.stringify(appVersion)
+	},
 	plugins: [
 		sveltekit({
 			preprocess: vitePreprocess(),
