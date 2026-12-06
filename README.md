@@ -130,7 +130,7 @@ Download the latest version from the
 
 Want to try what's coming next? The
 [nightly build](https://github.com/motheatensoul/saga-scribe/releases/tag/nightly) is made
-every night from the version in development. Expect potentially unfinished features or file-breaking bugs. **Do not use with original project files, always edit a copy when testing an in-development build!**
+every night from the version in development. Its **About** tab in Help (F1) shows `nightly-` and the commit it was built from. Expect potentially unfinished features or file-breaking bugs. **Do not use with original project files, always edit a copy when testing an in-development build!**
 
 ### First steps
 

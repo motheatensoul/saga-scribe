@@ -1,6 +1,7 @@
 <script lang="ts">
     import { dialogFocus } from "$lib/utils/dialogFocus";
     import { tablist } from "$lib/utils/tabs";
+    import { appVersion } from "$lib/version";
     //Icons
     import { X as CloseButton } from "@lucide/svelte";
 
@@ -445,7 +446,7 @@
                         <div class="text-center py-4">
                             <h3 class="text-2xl font-bold">Saga-Scribe</h3>
                             <p class="text-base-content/80">
-                                Version 0.3.0 (alpha)
+                                {appVersion}
                             </p>
                         </div>
 

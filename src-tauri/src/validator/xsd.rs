@@ -5,6 +5,12 @@ use std::path::Path;
 /// XSD validator using libxml2
 pub struct XsdValidator;
 
+/// The message for a schema libxml2 couldn't read or parse.
+fn schema_errors(errs: Vec<libxml::error::StructuredError>) -> String {
+    let messages: Vec<String> = errs.iter().filter_map(|e| e.message.clone()).collect();
+    format!("Failed to parse schema: {}", messages.join("; "))
+}
+
 impl XsdValidator {
     /// Validate XML content against an XSD schema file (parses the schema each call)
     #[cfg(test)]
@@ -22,14 +28,9 @@ impl XsdValidator {
             .to_str()
             .ok_or("Invalid schema path encoding")?;
 
-        let mut schema_parser = SchemaParserContext::from_file(schema_path_str);
-        SchemaValidationContext::from_parser(&mut schema_parser).map_err(|errs| {
-            let messages: Vec<String> = errs
-                .iter()
-                .filter_map(|e| e.message.clone())
-                .collect();
-            format!("Failed to parse schema: {}", messages.join("; "))
-        })
+        let mut schema_parser =
+            SchemaParserContext::try_from_file(schema_path_str).map_err(schema_errors)?;
+        SchemaValidationContext::from_parser(&mut schema_parser).map_err(schema_errors)
     }
 
     /// Display name for a schema file (its file stem).
@@ -80,14 +81,10 @@ impl XsdValidator {
         let xml_doc = crate::xml::parse(xml_content)?;
 
         // Load and parse the schema from string
-        let mut schema_parser = SchemaParserContext::from_buffer(schema_content);
-        let schema_ctx = SchemaValidationContext::from_parser(&mut schema_parser).map_err(|errs| {
-            let messages: Vec<String> = errs
-                .iter()
-                .filter_map(|e| e.message.clone())
-                .collect();
-            format!("Failed to parse schema: {}", messages.join("; "))
-        })?;
+        let mut schema_parser =
+            SchemaParserContext::try_from_buffer(schema_content).map_err(schema_errors)?;
+        let schema_ctx =
+            SchemaValidationContext::from_parser(&mut schema_parser).map_err(schema_errors)?;
 
         let mut schema_ctx = schema_ctx;
 

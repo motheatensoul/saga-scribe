@@ -769,7 +769,8 @@ The **Settings** dialog (gear icon in the toolbar) has these sections:
 ## Keyboard shortcuts
 
 On macOS, use **Cmd** instead of **Ctrl**. **F1** opens the help dialog, which lists these
-shortcuts and the shorthand.
+shortcuts and the shorthand; its **About** tab shows the version (such as `v0.8.0`, or
+`nightly-` and the commit for a nightly build).
 
 ### Application
 
