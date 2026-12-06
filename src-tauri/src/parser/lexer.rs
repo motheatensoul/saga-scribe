@@ -16,9 +16,9 @@ use std::ops::Range;
 /// # Example
 ///
 /// ```rust,ignore
-/// let mut lexer = Lexer::new("//1 Hello .abbr[w]{world}");
+/// let mut lexer = Lexer::new("//1 Hello w{=orld}");
 /// let doc = lexer.parse()?;
-/// // doc.nodes contains: [LineBreak(Some("1")), Text(" Hello "), Abbreviation{...}]
+/// // doc.nodes contains: [LineBreak(Some("1")), Text(" Hello w"), Expansion{...}]
 /// ```
 pub struct Lexer<'a> {
     /// The input DSL string being parsed
@@ -36,10 +36,10 @@ impl<'a> Lexer<'a> {
     /// # Errors
     ///
     /// Returns the first syntax error, prefixed with its line and column, if:
-    /// - A bracketed construct is unclosed (e.g., `.abbr[text` without `]`)
+    /// - A bracketed construct is unclosed (e.g., `{text` without `}`)
     /// - An expected delimiter is missing (e.g., `-{text}` without trailing `-`)
     /// - Either occurs inside a block construct's content (`.head{...}`,
-    ///   `.supplied{...}`, `.norm{...}`)
+    ///   `<...>`, `.norm{...}`)
     pub fn parse(&mut self) -> Result<Document, String> {
         let tree = syntax::parse(self.input);
         if let Some(error) = tree.diagnostics.first() {
@@ -60,7 +60,6 @@ impl<'a> Lexer<'a> {
         if let Some(error) = tree.diagnostics.first() {
             return Err(error.describe(self.input));
         }
-        let nodes = syntax::lower(&tree.nodes, self.input);
-        Ok(nodes.into_iter().zip(tree.nodes.iter().map(|n| n.span.clone())).collect())
+        Ok(syntax::lower_spanned(&tree.nodes, self.input))
     }
 }

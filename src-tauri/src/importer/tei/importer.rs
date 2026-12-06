@@ -20,9 +20,9 @@ use crate::metadata::{
     Availability, DateRange, History, Language, Metadata, MsContents, MsIdentifier, Person,
     PhysDesc, PublicationStmt, RespStmt, TitleStmt,
 };
-use crate::importer::tei::extraction::Extractor;
+use crate::document::{find_body as find_tree_body, project_body_with, Tree};
 use crate::importer::tei::helpers;
-use crate::importer::tei::segments::{ImportedDocument, Segment, SourceSpans, DSL_RULES};
+use crate::importer::tei::segments::ImportedDocument;
 use libxml::tree::{Document, Node, NodeType};
 
 /// Result of parsing a TEI-XML file.
@@ -70,6 +70,25 @@ pub struct ImportResult {
 /// - No root element found
 /// - No `<body>` element found
 pub fn parse(xml_content: &str) -> Result<ImportResult, String> {
+    parse_with(xml_content, None)
+}
+
+/// [`parse`], with the lineation the shorthand shows chosen (`Some`; a
+/// file with several has one inferred otherwise, see [`Profile`]).
+///
+/// [`Profile`]: crate::document::profile::Profile
+pub fn parse_with(xml_content: &str, line_edition: Option<Option<String>>) -> Result<ImportResult, String> {
+    parse_with_store(xml_content, line_edition, None)
+}
+
+/// [`parse_with`], with the abbreviation store the shorthand is written
+/// with (`Some`: a saved project's); without, one is inferred from the
+/// file ([`abbreviations::infer`](super::abbreviations::infer)).
+pub fn parse_with_store(
+    xml_content: &str,
+    line_edition: Option<Option<String>>,
+    store: Option<&super::abbreviations::Store>,
+) -> Result<ImportResult, String> {
     let doc = parse_document(xml_content)?;
 
     let root = doc
@@ -85,32 +104,48 @@ pub fn parse(xml_content: &str) -> Result<ImportResult, String> {
     // Check if this is a MENOTA file (has me:facs/me:dipl/me:norm structure)
     let is_menota = has_menota_structure(&body);
 
-    // Split original XML into preamble/body/postamble for exact preservation
+    // The document as a tree, and its body as segments: what each is in
+    // the shorthand, and where each editable one sits in the original body
+    // text so unedited content can be emitted byte-for-byte
+    let tree = Tree::from_document(&doc, xml_content);
+    let tree_body = find_tree_body(&tree).ok_or("No <body> element found in XML")?;
+    let mut profile = crate::document::profile::infer(&tree, tree_body);
+    if let Some(chosen) = line_edition {
+        profile.line_edition = chosen.filter(|ed| profile.counts.line_editions.contains_key(ed));
+    }
+    let projection = project_body_with(&tree, tree_body, profile.line_edition.as_deref());
+    let mut segments = projection.segments;
+    let spans = projection.spans;
+    // `{mark}` where the expansion is the mark's commonest
+    let abbreviations = store.cloned().unwrap_or_else(|| super::abbreviations::infer(&segments));
+    super::abbreviations::shorten(&mut segments, &abbreviations);
+
+    // Split original XML into preamble/body/postamble for exact preservation;
+    // the spans are relative to the body's start
     let (original_preamble, original_body_xml, original_postamble) =
-        match split_xml_sections(xml_content) {
-            Some((preamble, body_xml, postamble)) => (preamble, body_xml, postamble),
-            None => (
-                String::new(),
-                helpers::serialize_node(&body),
-                String::new(),
+        match tree.span(tree_body).filter(|_| tree.has_spans()) {
+            Some(span) => (
+                xml_content[..span.start].to_string(),
+                xml_content[span.clone()].to_string(),
+                xml_content[span.end..].to_string(),
             ),
+            None => match split_xml_sections(xml_content) {
+                Some((preamble, body_xml, postamble)) => (preamble, body_xml, postamble),
+                None => (String::new(), helpers::serialize_node(&body), String::new()),
+            },
         };
 
-    // Extract segments, recording where each editable segment sits in the
-    // original body text so unedited content can be emitted byte-for-byte.
-    let mut extractor = Extractor::with_source(&original_body_xml);
-    let segments = extractor.extract_segments(&body);
-    let spans = extractor.take_spans();
-
     // Generate DSL from segments (this is the new, segment-aware path)
-    let dsl = crate::importer::tei::extraction::segments_to_dsl(&segments, DSL_RULES);
+    let dsl = crate::importer::tei::extraction::segments_to_dsl(&segments);
 
     // Create the imported document manifest
     let imported_document = ImportedDocument {
         segments,
         is_menota,
         spans,
-        dsl_rules: DSL_RULES,
+        profile: Some(profile),
+        abbreviations,
+        decisions: Default::default(),
     };
 
     // Trim output to avoid massive trailing/leading whitespace
@@ -130,41 +165,6 @@ pub fn parse(xml_content: &str) -> Result<ImportResult, String> {
 /// Parses XML without network access, with its entities declared (see [`crate::xml`]).
 fn parse_document(xml_content: &str) -> Result<Document, String> {
     crate::xml::parse(xml_content)
-}
-
-/// Recomputes source spans for a manifest that was saved without them.
-///
-/// Re-extracts the original document and only returns spans if the fresh
-/// extraction produces exactly the stored segments, so spans can never be
-/// attached to the wrong segment.
-pub fn recompute_spans(
-    preamble: &str,
-    original_body_xml: &str,
-    postamble: &str,
-    segments: &[Segment],
-) -> Option<SourceSpans> {
-    let xml = format!("{}{}{}", preamble, original_body_xml, postamble);
-    let doc = parse_document(&xml).ok()?;
-    let body = find_body(&doc.get_root_element()?)?;
-    let mut extractor = Extractor::with_source(original_body_xml);
-    let fresh = extractor.extract_segments(&body);
-    let spans = extractor.take_spans()?;
-
-    let same = fresh.len() == segments.len()
-        && fresh
-            .iter()
-            .zip(segments)
-            .all(|(a, b)| a.id() == b.id() && segment_dsl(a) == segment_dsl(b));
-    same.then_some(spans)
-}
-
-fn segment_dsl(segment: &Segment) -> Option<&str> {
-    match segment {
-        Segment::Word { dsl_content, .. } | Segment::Punctuation { dsl_content, .. } => {
-            Some(dsl_content)
-        }
-        _ => None,
-    }
 }
 
 /// Split original XML into preamble/body/postamble sections using string search.
@@ -228,15 +228,20 @@ fn has_menota_structure(body: &Node) -> bool {
     check_node(body)
 }
 
-/// Legacy function for backward compatibility - just returns DSL
-#[allow(dead_code)]
-pub fn parse_dsl_only(xml_content: &str) -> Result<String, String> {
-    parse(xml_content).map(|r| r.dsl)
-}
-
 // ============================================================================
 // Metadata Extraction
 // ============================================================================
+
+/// The metadata a TEI document's header holds (none without a header).
+///
+/// # Errors
+///
+/// If the document doesn't parse.
+pub fn metadata_of(xml: &str) -> Result<Option<Metadata>, String> {
+    let doc = parse_document(xml)?;
+    let root = doc.get_root_element().ok_or("No root element found")?;
+    Ok(extract_metadata(&doc, &root))
+}
 
 fn extract_metadata(_doc: &Document, root: &Node) -> Option<Metadata> {
     let header = find_element(root, "teiHeader")?;

@@ -11,8 +11,8 @@ Only the latest release receives security fixes.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.7.x   | Yes       |
-| < 0.7   | No        |
+| 0.8.x   | Yes       |
+| < 0.8   | No        |
 
 ## Reporting a vulnerability
 
@@ -38,12 +38,13 @@ or exporting a document leads to code execution, file access outside what the
 user chose, data loss, or network access the user didn't ask for. In particular:
 
 - **Imported TEI-XML and plain text**: parsed with libxml2 without network
-  access (no external DTDs or entities are fetched).
+  access (no external DTDs or entities are fetched). A file that isn't
+  well-formed is refused, with the line of its first error.
 - **XSLT stylesheets**: their output is sanitized (DOMPurify) before it is
   displayed, exported or printed, and the app runs under a strict Content
   Security Policy.
 - **Project files (`.teis`, zip archives)**: contents are read, never executed.
-- **Exports (HTML, PDF, TEI-XML)**: written atomically to the path the user chose.
+- **Exports (HTML, PDF, TEI-XML)**: written atomically to the path the user chose. TEI-XML is parsed by libxml2 (without network access) first and not written unless it is well-formed.
 
 Out of scope:
 

@@ -30,11 +30,16 @@ pub enum Segment {
     Structural {
         id: usize,
         xml: String, // Exact XML fragment: "<div type=\"chapter\" n=\"1\">"
+        /// The shorthand of a tag of markup the shorthand shows around
+        /// tokens: `.q{` for `<q>`, `}` for `</q>`, `=` between the halves
+        /// of a pair (DSL rules 10)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shown: Option<String>,
     },
 
     /// The start tag of a paragraph (`<p>`), shown as `.p` in the DSL so
     /// paragraphs can be split and merged. Its end tag is a `Structural`
-    /// segment. Projects imported before 0.6.0 store `<p>` as `Structural`.
+    /// segment.
     #[serde(rename = "paragraph")]
     Paragraph {
         id: usize,
@@ -73,7 +78,14 @@ pub enum Segment {
         attributes: HashMap<String, String>,
     },
 
-    /// Hand shift marker
+    /// Column break (`<cb>`, `///c=n`, rules 11; structure before)
+    #[serde(rename = "column_break")]
+    ColumnBreak {
+        id: usize,
+        attributes: HashMap<String, String>,
+    },
+
+    /// Hand shift marker (`.hs{new}`, rules 11; not shown before)
     #[serde(rename = "hand_shift")]
     HandShift {
         id: usize,
@@ -83,6 +95,16 @@ pub enum Segment {
     /// Whitespace between elements (for formatting preservation)
     #[serde(rename = "whitespace")]
     Whitespace { id: usize, content: String },
+}
+
+/// The attribute a `<handShift>` names its hand with: `new` (TEI), or `n`
+/// where a file has that and no `new`.
+pub fn hand_attribute(attributes: &HashMap<String, String>) -> &'static str {
+    if !attributes.contains_key("new") && attributes.contains_key("n") {
+        "n"
+    } else {
+        "new"
+    }
 }
 
 impl Segment {
@@ -95,6 +117,7 @@ impl Segment {
             Segment::LineBreak { id, .. } => *id,
             Segment::PageBreak { id, .. } => *id,
             Segment::HandShift { id, .. } => *id,
+            Segment::ColumnBreak { id, .. } => *id,
             Segment::Whitespace { id, .. } => *id,
         }
     }
@@ -118,46 +141,69 @@ pub struct ImportedDocument {
     pub segments: Vec<Segment>,
     /// Whether the document has MENOTA three-level structure (me:facs/dipl/norm)
     pub is_menota: bool,
-    /// Source spans for splicing edits into the original bytes (absent in
-    /// projects saved before spans existed; recomputed on demand).
+    /// Source spans for splicing edits into the original bytes (absent when
+    /// the source couldn't be aligned with the parsed tree).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spans: Option<SourceSpans>,
-    /// The DSL rules the document's DSL was generated with ([`DSL_RULES`]);
-    /// 0 for documents imported before rules were versioned.
-    #[serde(default)]
-    pub dsl_rules: u32,
+    /// How the file encodes its transcription (step 4 of
+    /// `docs/DOCUMENT_MODEL.md`); inferred from the file when it is read,
+    /// or the project's
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<crate::document::profile::Profile>,
+    /// The abbreviation store the shorthand was written with: `{mark}`
+    /// stands for the mark's first expansion
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub abbreviations: super::abbreviations::Store,
+    /// The editor's answers for words replaced in the shorthand, by the
+    /// segment ID of the original word (see `patching::WordRecord`). Kept by
+    /// the frontend; a project saves the open ones (`records.json`).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub decisions: HashMap<usize, Decision>,
 }
 
-/// Version of the rules for writing imported XML as DSL. Documents keep the
-/// rules they were imported with, so their stored DSL still matches.
-///
-/// - 0: before 0.6.0
-/// - 1: entity punctuation (`:middot:`) is set off by spaces
-pub const DSL_RULES: u32 = 1;
+/// The editor's answer for a word of the original that was replaced in the
+/// shorthand (`docs/DOCUMENT_MODEL.md`, "Replacing and deleting words").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Decision {
+    /// The same word, corrected: it keeps its lemma, analysis and normalized form
+    Same,
+    /// Another word in its place: those are removed (its markup still
+    /// follows the text)
+    Different,
+}
 
 impl ImportedDocument {
-    /// Parses a manifest as stored in segments.json.
-    ///
-    /// Since project format 1.5 this is the full manifest. Versions up to 1.4
-    /// wrote a bare segment array, which lost `is_menota`; MENOTA structure is
-    /// then re-detected from the segments themselves.
-    pub fn from_json(json: &str) -> Result<Self, String> {
-        if let Ok(doc) = serde_json::from_str::<ImportedDocument>(json) {
-            return Ok(doc);
-        }
-        let segments: Vec<Segment> = serde_json::from_str(json)
-            .map_err(|e| format!("Failed to parse segments.json: {}", e))?;
-        let is_menota = segments.iter().any(|seg| match seg {
-            Segment::Word { original_xml, .. } | Segment::Punctuation { original_xml, .. } => {
-                original_xml.contains(":facs")
+    /// Drops the copies of the file's XML that words and punctuation hold
+    /// (their XML, a word's attributes) where they are what the file's tree
+    /// has: `xml` and `attributes` read it there. A session reads them in the
+    /// tree (`patching::Originals`), and a manuscript's copies are tens of
+    /// megabytes. Returns the IDs of the words whose attributes were dropped
+    /// (some elements stored as words, such as notes, are saved without
+    /// theirs), for [`restore_copies`](Self::restore_copies).
+    pub fn drop_copies<'t>(
+        &mut self,
+        xml: impl Fn(usize) -> Option<&'t str>,
+        attributes: impl Fn(usize) -> Option<HashMap<String, String>>,
+    ) -> std::collections::HashSet<usize> {
+        let mut dropped_attributes = std::collections::HashSet::new();
+        for segment in &mut self.segments {
+            match segment {
+                Segment::Word { id, original_xml, attributes: attrs, .. } => {
+                    if xml(*id) == Some(original_xml.as_str()) {
+                        *original_xml = String::new();
+                    }
+                    if !attrs.is_empty() && attributes(*id).as_ref() == Some(attrs) {
+                        *attrs = HashMap::new();
+                        dropped_attributes.insert(*id);
+                    }
+                }
+                Segment::Punctuation { id, original_xml, .. } if xml(*id) == Some(original_xml.as_str()) => {
+                    *original_xml = String::new();
+                }
+                _ => {}
             }
-            _ => false,
-        });
-        Ok(ImportedDocument {
-            segments,
-            is_menota,
-            spans: None,
-            dsl_rules: 0,
-        })
+        }
+        dropped_attributes
     }
 }

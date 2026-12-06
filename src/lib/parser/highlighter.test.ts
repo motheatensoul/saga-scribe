@@ -15,18 +15,16 @@ function highlighted(dsl: string): string[] {
 describe("highlighting", () => {
     it("styles every construct", () => {
         expect(
-            highlighted("///1r //2 .p .head{H} .abbr[k]{konungr} .supplied{s} .norm{n} [...2] <a> -{d}- +{e}+ ^{f} ?{g}? :et: a|b upp~haf hel~//3lo"),
+            highlighted("///1r //2 .p .head{H} {kgr=konungr} <s t> .norm{n} [...2] <a> -{d}- +{e}+ ^{f} ?{g}? :et: a|b upp~haf hel~//3lo"),
         ).toEqual([
             "///1r: cmt-processing",
             "//2: cmt-processing",
             ".p: cmt-processing",
-            ".head: cmt-keyword",
-            "{H}: cmt-keyword cmt-string",
-            ".abbr: cmt-keyword",
-            "[k]: cmt-keyword cmt-string",
-            "{konungr}: cmt-keyword cmt-string",
-            ".supplied: cmt-inserted",
-            "{s}: cmt-inserted cmt-string",
+            // Markup around its words, its content shorthand
+            ".head{: cmt-keyword",
+            "}: cmt-keyword",
+            "{kgr=konungr}: cmt-keyword",
+            "<s t>: cmt-inserted",
             ".norm: cmt-keyword",
             "{n}: cmt-keyword cmt-string",
             "[...2]: cmt-gap",

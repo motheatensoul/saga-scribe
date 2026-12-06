@@ -45,10 +45,10 @@ fn test_lexer_page_break() {
 
 #[test]
 fn test_lexer_abbreviation() {
-    let mut lexer = Lexer::new(".abbr[dr]{doctor}");
+    let mut lexer = Lexer::new("{dr=doctor}");
     let doc = lexer.parse().unwrap();
     assert_eq!(doc.nodes.len(), 1);
-    assert!(matches!(&doc.nodes[0], Node::Abbreviation { abbr, expansion } if abbr == "dr" && expansion == "doctor"));
+    assert!(matches!(&doc.nodes[0], Node::Expansion { mark, expansion } if mark == "dr" && expansion == "doctor"));
 }
 
 #[test]
@@ -77,10 +77,21 @@ fn test_lexer_supplied() {
 
 #[test]
 fn test_lexer_supplied_block() {
-    let mut lexer = Lexer::new(".supplied{missing text}");
-    let doc = lexer.parse().unwrap();
-    assert_eq!(doc.nodes.len(), 1);
-    assert!(matches!(&doc.nodes[0], Node::SuppliedBlock(t) if t == "missing text"));
+    // With whitespace in it, supplied text is markup around words
+    let doc = Lexer::new("<missing text>").parse().unwrap();
+    assert!(matches!(&doc.nodes[0], Node::Open(markup) if markup.name == "supplied" && markup.opener == "<"), "{:?}", doc.nodes);
+    // `.supplied{…}` is markup like any other element's
+    let doc = Lexer::new(".supplied{missing}").parse().unwrap();
+    assert!(matches!(&doc.nodes[0], Node::Inline { markup, .. } | Node::Open(markup) if markup.name == "supplied"), "{:?}", doc.nodes);
+}
+
+#[test]
+fn test_supplied_text_over_several_words() {
+    let xml = squash(&compile_plain("ok <tveir menn> kómu kæn<n>a < einn>").unwrap());
+    assert_eq!(
+        xml,
+        "<w>ok</w><supplied><w>tveir</w><w>menn</w></supplied><w>kómu</w><w>kæn<supplied>n</supplied>a</w><supplied><w>einn</w></supplied>"
+    );
 }
 
 #[test]
@@ -153,10 +164,10 @@ fn test_lexer_word_boundary() {
 
 #[test]
 fn test_lexer_complex_input() {
-    let input = "//1 :eth:is is .abbr[a]{abbrev} test// with [...] gaps";
+    let input = "//1 :eth:is is {a=abbrev} test// with [...] gaps";
     let mut lexer = Lexer::new(input);
     let doc = lexer.parse().unwrap();
-    // Should have: LineBreak, Entity, Text, Abbreviation, Text, LineBreak, Text, Gap, Text
+    // Should have: LineBreak, Entity, Text, Expansion, Text, LineBreak, Text, Gap, Text
     assert!(doc.nodes.len() >= 5);
 }
 
@@ -172,19 +183,19 @@ fn test_lexer_utf8_characters() {
 #[test]
 fn test_lexer_utf8_with_constructs() {
     // Test UTF-8 mixed with DSL constructs
-    let mut lexer = Lexer::new("hér er .abbr[skáld]{skáldskapur} og <ævintýri>");
+    let mut lexer = Lexer::new("hér er {skáld=skáldskapur} og <ævintýri>");
     let doc = lexer.parse().unwrap();
-    assert!(doc.nodes.len() >= 4); // Text, Abbreviation, Text, Supplied
+    assert!(doc.nodes.len() >= 4); // Text, Expansion, Text, Supplied
     assert!(matches!(&doc.nodes[0], Node::Text(t) if t == "hér er "));
 }
 
 #[test]
 fn test_lexer_utf8_in_brackets() {
     // Test UTF-8 inside bracketed content
-    let mut lexer = Lexer::new(".abbr[þ]{þorn}");
+    let mut lexer = Lexer::new("{þ=þorn}");
     let doc = lexer.parse().unwrap();
     assert_eq!(doc.nodes.len(), 1);
-    assert!(matches!(&doc.nodes[0], Node::Abbreviation { abbr, expansion } if abbr == "þ" && expansion == "þorn"));
+    assert!(matches!(&doc.nodes[0], Node::Expansion { mark, expansion } if mark == "þ" && expansion == "þorn"));
 }
 
 // ============================================================================
@@ -294,6 +305,7 @@ fn test_compiler_auto_line_numbers() {
         auto_line_numbers: true,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile("line1// line2// line3").unwrap();
@@ -311,8 +323,13 @@ fn test_compiler_page_break() {
 #[test]
 fn test_compiler_abbreviation() {
     let mut compiler = Compiler::new();
-    let result = compiler.compile(".abbr[dr]{doctor}").unwrap();
-    assert!(result.contains("<choice><abbr>dr</abbr><expan>doctor</expan></choice>"));
+    let result = compiler.compile("{dr=doctor}").unwrap();
+    assert!(result.contains("<am>dr</am><ex>doctor</ex>"), "{result}");
+    let result = Compiler::new().with_choice_abbreviations(true).compile("{dr=doctor}").unwrap();
+    assert!(result.contains("<choice><abbr>dr</abbr><expan>doctor</expan></choice>"), "{result}");
+    // An `=` in the mark as text is escaped
+    let result = Compiler::new().compile(r"{d\=r=doctor}").unwrap();
+    assert!(result.contains("<am>d=r</am><ex>doctor</ex>"), "{result}");
 }
 
 #[test]
@@ -336,6 +353,7 @@ fn test_compiler_norm_wrapper() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile(".norm{,}").unwrap();
@@ -350,6 +368,7 @@ fn test_compiler_normalized_form_without_lemma() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
     let mut lemmas = HashMap::new();
     let norm_only = LemmaMapping { lemma: String::new(), msa: String::new(), normalized: Some("maðr".to_string()) };
@@ -402,6 +421,7 @@ fn test_compiler_word_wrap() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile("hello world").unwrap();
@@ -416,6 +436,7 @@ fn test_compiler_punctuation_wrap() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile("hello, world.").unwrap();
@@ -440,6 +461,7 @@ fn test_compiler_newlines_in_output() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile("hello world").unwrap();
@@ -458,10 +480,11 @@ fn test_full_pipeline_menota_style() {
         auto_line_numbers: true,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
 
-    let input = "//1 :eth:at is .abbr[go:d:]{good}// word";
+    let input = "//1 :eth:at is {go:d:=good}// word";
     let result = compiler.compile(input).unwrap();
 
     // Should have line breaks with numbers
@@ -470,7 +493,7 @@ fn test_full_pipeline_menota_style() {
     // Should have entity reference
     assert!(result.contains("&eth;"));
     // Should have abbreviation
-    assert!(result.contains("<choice>"));
+    assert!(result.contains("<am>go&d;</am><ex>good</ex>"), "{result}");
     // Should have word wrapping
     assert!(result.contains("<w>"));
 }
@@ -518,6 +541,7 @@ fn test_compiler_multi_level_word() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile("hello").unwrap();
@@ -537,6 +561,7 @@ fn test_compiler_multi_level_punctuation() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile(",").unwrap();
@@ -556,15 +581,15 @@ fn test_compiler_multi_level_abbreviation() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
-    let result = compiler.compile(".abbr[dr]{doctor}").unwrap();
+    let result = compiler.compile("{dr=doctor}").unwrap();
 
-    // Facsimile shows abbreviated form wrapped in <abbr>
-    assert!(result.contains("<me:facs><abbr>dr</abbr></me:facs>"));
-    // Diplomatic and normalized show expansion wrapped in <expan>
-    assert!(result.contains("<me:dipl><expan>doctor</expan></me:dipl>"));
-    assert!(result.contains("<me:norm><expan>doctor</expan></me:norm>"));
+    // Facsimile shows the mark, diplomatic its expansion, normalized the word
+    assert!(result.contains("<me:facs><am>dr</am></me:facs>"), "{result}");
+    assert!(result.contains("<me:dipl><ex>doctor</ex></me:dipl>"), "{result}");
+    assert!(result.contains("<me:norm>doctor</me:norm>"), "{result}");
 }
 
 #[test]
@@ -574,6 +599,7 @@ fn test_compiler_multi_level_entity() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
     let mut compiler = Compiler::new().with_config(config);
     let result = compiler.compile(":eth:").unwrap();
@@ -596,6 +622,7 @@ fn test_compiler_lemma_attributes_single_level() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut mappings = HashMap::new();
     // Now keyed by word INDEX (0 = first word)
@@ -630,12 +657,10 @@ fn test_lexer_linebreak_number_parsing() {
     println!("Nodes: {:?}", document.nodes);
     
     // Check the first node
-    if let Some(Node::LineBreak(lb_opt)) = document.nodes.first() {
-        if let Some(n) = lb_opt {
-            println!("Line number parsed as: '{}'", n);
-            assert_ne!(n, "2Text", "Lexer shouldn't eat text into line number!");
-            assert_eq!(n, "2", "Lexer should parse number correctly");
-        }
+    if let Some(Node::LineBreak(Some(n))) = document.nodes.first() {
+        println!("Line number parsed as: '{}'", n);
+        assert_ne!(n, "2Text", "Lexer shouldn't eat text into line number!");
+        assert_eq!(n, "2", "Lexer should parse number correctly");
     }
 }
 
@@ -646,6 +671,7 @@ fn test_compiler_lemma_attributes_multi_level() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
     let mut mappings = HashMap::new();
     // Now keyed by word INDEX (0 = first word)
@@ -677,6 +703,7 @@ fn test_compiler_lemma_only_for_confirmed_index() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut mappings = HashMap::new();
     // Only confirm word at index 0 (first "kona")
@@ -708,6 +735,7 @@ fn test_compiler_lemma_attributes_no_mapping() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mappings = HashMap::new(); // Empty mappings
 
@@ -729,6 +757,7 @@ fn test_compiler_lemma_attributes_escaping() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
     let mut mappings = HashMap::new();
     mappings.insert(
@@ -767,6 +796,7 @@ fn test_compiler_compound_join_single_level() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
 
     let mut compiler = Compiler::new().with_config(config);
@@ -783,6 +813,7 @@ fn test_compiler_compound_join_multi_level() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
 
     let mut compiler = Compiler::new().with_config(config);
@@ -809,6 +840,7 @@ fn test_compiler_annotation_semantic() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
 
     // Create an annotation set with a semantic annotation for word index 0
@@ -848,6 +880,7 @@ fn test_compiler_annotation_note() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
 
     // Create an annotation set with a note annotation
@@ -886,6 +919,7 @@ fn test_compiler_annotation_paleographic() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
 
     // Create an annotation set with a paleographic annotation
@@ -925,6 +959,7 @@ fn test_compiler_annotation_multiple_on_word() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: false,
+        levels: None,
     };
 
     // Create an annotation set with multiple annotations on the same word
@@ -978,6 +1013,7 @@ fn test_compiler_menota_character_annotation() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
 
     // Create an annotation set with a character annotation (Initial) on the first letter
@@ -1035,6 +1071,7 @@ fn test_compiler_menota_character_annotation_multi() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
 
     // "Hér", annotate "Hé" [0, 1] (inclusive)
@@ -1082,6 +1119,7 @@ fn test_compiler_menota_character_annotation_entity() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
 
     let ann_set = AnnotationSet {
@@ -1127,6 +1165,7 @@ fn test_compiler_menota_character_annotation_out_of_bounds() {
         auto_line_numbers: false,
         multi_level: true,
         wrap_pages: false,
+        levels: None,
     };
 
     // Annotation range [0, 5] but text is "H" (len 1)
@@ -1174,6 +1213,7 @@ fn word_wrapping_compiler(multi_level: bool, auto_line_numbers: bool) -> Compile
         auto_line_numbers,
         multi_level,
         wrap_pages: false,
+        levels: None,
     })
 }
 
@@ -1249,6 +1289,7 @@ fn test_compile_paragraphs_with_page_wrapping() {
         auto_line_numbers: false,
         multi_level: false,
         wrap_pages: true,
+        levels: None,
     });
     // `.p` right after a page break uses the paragraph the page opened
     let xml = compiler.compile("///1r .p a .p b ///1v c").unwrap();
@@ -1273,15 +1314,285 @@ fn test_lone_punctuation_entity_is_punctuation() {
 
 #[test]
 fn test_tokens_know_their_source_ranges() {
-    let dsl = "//4 maþr .abbr[k:bar:]{konungr}, hel~//5 lo :middot: .p upp~haf";
+    let dsl = "//4 maþr {k:bar:=konungr}, hel~//5 lo :middot: .p upp~haf";
     let nodes = Lexer::new(dsl).parse_spanned().unwrap();
     let tokens = WordTokenizer::new().tokenize_spanned(nodes);
     let texts: Vec<&str> = tokens.iter().map(|(_, span)| &dsl[span.clone()]).collect();
     assert_eq!(
         texts,
-        ["//4", "maþr", ".abbr[k:bar:]{konungr}", ",", "hel~//5 lo", ":middot:", ".p", "upp~haf"]
+        ["//4", "maþr", "{k:bar:=konungr}", ",", "hel~//5 lo", ":middot:", ".p", "upp~haf"]
     );
     // Same tokens as the plain pipeline
     let plain = WordTokenizer::new().tokenize(Lexer::new(dsl).parse().unwrap().nodes);
     assert_eq!(tokens.into_iter().map(|(n, _)| n).collect::<Vec<_>>(), plain);
+}
+
+// ============================================================================
+// Escaped characters and numerals
+// ============================================================================
+
+fn token_texts(dsl: &str) -> Vec<String> {
+    let nodes = Lexer::new(dsl).parse().unwrap().nodes;
+    WordTokenizer::new().tokenize(nodes).iter().map(crate::identity::node_to_dsl).collect()
+}
+
+#[test]
+fn test_escaped_characters_are_part_of_the_token() {
+    // Punctuation inside a word, and editorial brackets around one
+    assert_eq!(token_texts(r"ꝼæ\;ðꝛ iðran\; \(anno\) \[l\]ange"), [r"ꝼæ\;ðꝛ", r"iðran\;", r"\(anno\)", r"\[l\]ange"]);
+    // Right after punctuation, an escaped character continues it: one <pc>
+    assert_eq!(token_texts(r"a ,\, b .\,"), ["a", r",\,", "b", r".\,"]);
+    // `|` keeps them apart
+    assert_eq!(token_texts(r",|\(x\)"), [",", r"\(x\)"]);
+    // Syntax characters as text
+    assert_eq!(token_texts(r"\#1 a\\b \.p \//"), [r"\#1", r"a\\b", r"\.p", r"\//"]);
+}
+
+#[test]
+fn test_escaped_characters_compile_as_text() {
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: false, wrap_pages: false, levels: None };
+    let mut compiler = Compiler::new().with_config(config);
+    let xml = compiler.compile(r"ꝼæ\;ðꝛ \(anno\) ,\, a\\b \#").unwrap();
+    assert!(xml.contains("<w>ꝼæ;ðꝛ</w>"), "{xml}");
+    assert!(xml.contains("<w>(anno)</w>"), "{xml}");
+    assert!(xml.contains("<pc>,,</pc>"), "{xml}");
+    assert!(xml.contains(r"<w>a\b</w>"), "{xml}");
+    // A token of escaped symbols alone is punctuation
+    assert!(xml.contains("<pc>#</pc>"), "{xml}");
+    // Inside constructs too, where an escaped bracket doesn't close
+    let xml = compiler.compile(r"-{a\}b}- ^{x \} y} <a\>b> ?{\}?}?").unwrap();
+    for expected in ["<del>a}b</del>", "<note>x } y</note>", "<supplied>a&gt;b</supplied>", "<unclear>}?</unclear>"] {
+        assert!(xml.contains(expected), "{expected} in {xml}");
+    }
+}
+
+#[test]
+fn test_numerals_are_tokens_of_their_own() {
+    assert_eq!(token_texts("a #.x.# b #.v:iacute:.#,"), ["a", "#.x.#", "b", "#.v:iacute:.#", ","]);
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    let mut compiler = Compiler::new().with_config(config);
+    let xml = compiler.compile("ok #.x.# ok").unwrap();
+    assert!(xml.contains("<num>\n  <choice>\n    <me:facs>.x.</me:facs>\n    <me:dipl>.x.</me:dipl>"), "{xml}");
+    // Not a word: only the two words are numbered
+    assert_eq!(compiler.word_keys().len(), 2);
+    let mut compiler = Compiler::new();
+    assert!(compiler.compile(r"#x\#y#").unwrap().contains("<num>x#y</num>"));
+}
+
+#[test]
+fn test_unclosed_numeral_is_an_error() {
+    let error = Lexer::new("a #.x. b").parse().unwrap_err();
+    assert!(error.contains("Expected '#'"), "{error}");
+}
+
+#[test]
+fn test_break_numbers_in_braces() {
+    assert_eq!(token_texts("a //{56r} b ///{fol. 1r} c~//{-3}d"), ["a", "//{56r}", "b", "///{fol. 1r}", "c~//{-3}d"]);
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: false, wrap_pages: false, levels: None };
+    let xml = Compiler::new().with_config(config).compile(r"a //{56r} ///{fol. 1r} //{a\}b}").unwrap();
+    for expected in [r#"<lb n="56r"/>"#, r#"<pb n="fol. 1r"/>"#, r#"<lb n="a}b"/>"#] {
+        assert!(xml.contains(expected), "{expected} in {xml}");
+    }
+    // Plain where that reads back the same
+    use super::syntax::break_number_dsl;
+    assert_eq!(break_number_dsl("12", false), "12");
+    assert_eq!(break_number_dsl("12v", false), "{12v}");
+    assert_eq!(break_number_dsl("12v", true), "12v");
+    assert_eq!(break_number_dsl("fol. 1r", true), "{fol. 1r}");
+    assert_eq!(break_number_dsl("", false), "{}");
+}
+
+#[test]
+fn test_supplied_text_is_shorthand() {
+    // One word: supplied text with a line break and an entity inside it
+    assert_eq!(token_texts("sa<m~//14:thorn:>yct ok"), ["sa<m~//14:thorn:>yct", "ok"]);
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    let mut compiler = Compiler::new().with_config(config);
+    let xml = compiler.compile("sa<m~//14þ>yct [...2<a:et:>]").unwrap();
+    assert!(xml.contains(r#"<me:facs>sa<lb n="14"/>yct</me:facs>"#), "{xml}");
+    assert!(xml.contains(r#"<me:dipl>sa<supplied>m<lb n="14"/>þ</supplied>yct</me:dipl>"#), "{xml}");
+    assert!(!xml.contains(":et:"), "{xml}");
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: false, wrap_pages: false, levels: None };
+    let xml = Compiler::new().with_config(config).compile("sa<m~//14þ>yct").unwrap();
+    assert!(xml.contains(r#"<w>sa<supplied>m<lb n="14"/>þ</supplied>yct</w>"#), "{xml}");
+}
+
+#[test]
+fn test_deletions_additions_and_unclear_readings_are_shorthand() {
+    // One word each, markup inside
+    assert_eq!(token_texts("k-{ny[...]}-t a?{þ:er:}?b ok"), ["k-{ny[...]}-t", "a?{þ:er:}?b", "ok"]);
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: false, wrap_pages: false, levels: None };
+    let mut compiler = Compiler::new().with_config(config);
+    let xml = compiler.compile(r"-{ny[...]}- +{a:thorn:b}+ {?{þ:er:}?=þer} -{a~//2b}- ?{a\:b}?").unwrap();
+    for expected in [
+        r#"<del>ny<gap reason="illegible"/></del>"#,
+        "<add>a&thorn;b</add>",
+        "<am><unclear>þ&er;</unclear></am><ex>þer</ex>",
+        r#"<del>a<lb n="2"/>b</del>"#,
+        "<unclear>a:b</unclear>",
+    ] {
+        assert!(xml.contains(expected), "{expected} in {xml}");
+    }
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    let xml = Compiler::new().with_config(config).compile("-{ny[...]}-t").unwrap();
+    assert!(xml.contains(r#"<me:facs><del>ny<gap reason="illegible"/></del>t</me:facs>"#), "{xml}");
+    assert!(xml.contains("<me:dipl><del>ny</del>t</me:dipl>"), "{xml}");
+}
+
+#[test]
+fn test_expansion_is_am_on_facs_and_ex_on_dipl() {
+    let config = CompilerConfig { word_wrap: true, multi_level: true, ..Default::default() };
+    let mut compiler = Compiler::new().with_config(config);
+    let xml = compiler.compile("{:kbar:=konun}gs k{:bar:=onun}gs").unwrap();
+    // A letter with the mark fused into it: its base letter stays outside the expansion
+    assert!(xml.contains("<me:facs><am>&kbar;</am>gs</me:facs>"), "{xml}");
+    assert!(xml.contains("<me:dipl>k<ex>onun</ex>gs</me:dipl>"), "{xml}");
+    assert!(xml.contains("<me:norm>konungs</me:norm>"), "{xml}");
+    // A mark of its own after the letter
+    assert!(xml.contains("<me:facs>k<am>&bar;</am>gs</me:facs>"), "{xml}");
+    assert_eq!(xml.matches("<me:dipl>k<ex>onun</ex>gs</me:dipl>").count(), 2, "{xml}");
+
+    // One level: mark and expansion side by side; an expansion without a mark
+    let config = CompilerConfig { word_wrap: true, ..Default::default() };
+    let mut compiler = Compiler::new().with_config(config);
+    let xml = compiler.compile("{:kbar:=konun}gs hæn{=n}aR").unwrap();
+    assert!(xml.contains("<w><am>&kbar;</am><ex>konun</ex>gs</w>"), "{xml}");
+    assert!(xml.contains("<w>hæn<ex>n</ex>aR</w>"), "{xml}");
+    // One word each
+    assert_eq!(xml.matches("<w>").count(), 2, "{xml}");
+}
+
+#[test]
+fn test_expansion_as_choice_where_the_file_uses_it() {
+    let config = CompilerConfig { word_wrap: true, ..Default::default() };
+    let mut compiler = Compiler::new().with_config(config).with_choice_abbreviations(true);
+    let xml = compiler.compile("{kgs=konungs}").unwrap();
+    assert!(xml.contains("<w><choice><abbr>kgs</abbr><expan>konungs</expan></choice></w>"), "{xml}");
+}
+
+#[test]
+fn test_punctuation_in_me_punct_where_the_file_uses_it() {
+    let config = CompilerConfig { word_wrap: true, multi_level: true, ..Default::default() };
+    let mut compiler = Compiler::new().with_config(config).with_menota_punctuation(true);
+    let xml = compiler.compile("ok .").unwrap();
+    assert!(xml.contains("<me:punct>\n  <choice>") && xml.contains("</choice>\n</me:punct>"), "{xml}");
+    assert!(!xml.contains("<pc>"), "{xml}");
+}
+
+// ============================================================================
+// Markup: `.name{…}`, `*{…}*`, `&{…}`, `${…}`, pairs, breaks
+// ============================================================================
+
+fn compile_plain(dsl: &str) -> Result<String, String> {
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: false, wrap_pages: false, levels: None };
+    Compiler::new().with_config(config).compile(dsl)
+}
+
+fn compile_menota(dsl: &str) -> String {
+    let config = CompilerConfig { word_wrap: true, auto_line_numbers: false, multi_level: true, wrap_pages: false, levels: None };
+    Compiler::new().with_config(config).compile(dsl).unwrap()
+}
+
+fn squash(xml: &str) -> String {
+    xml.lines().map(str::trim).collect()
+}
+
+#[test]
+fn test_markup_around_words_keeps_them_words() {
+    let xml = squash(&compile_plain(".q{Ok sagði} hann &{a b} .psname{Ari}").unwrap());
+    assert_eq!(
+        xml,
+        "<q><w>Ok</w><w>sagði</w></q><w>hann</w><seg><w>a</w><w>b</w></seg><persName><w>Ari</w></persName>"
+    );
+}
+
+#[test]
+fn test_markup_glued_to_a_word_is_inside_it() {
+    let xml = squash(&compile_plain("*{A}*nnat .c{S}tephanus h${a}nn").unwrap());
+    assert_eq!(xml, "<w><hi>A</hi>nnat</w><w><c>S</c>tephanus</w><w>h<surplus>a</surplus>nn</w>");
+}
+
+#[test]
+fn test_markup_inside_a_word_is_on_facs_and_dipl() {
+    let xml = squash(&compile_menota("*{A}*nnat"));
+    assert!(
+        xml.contains("<me:facs><hi>A</hi>nnat</me:facs><me:dipl><hi>A</hi>nnat</me:dipl><me:norm>Annat</me:norm>"),
+        "{xml}"
+    );
+}
+
+#[test]
+fn test_markup_around_words_in_menota() {
+    let xml = squash(&compile_menota(".q{a b}"));
+    assert!(xml.starts_with("<q><w>"), "{xml}");
+    assert!(xml.ends_with("</w></q>"), "{xml}");
+    assert_eq!(xml.matches("<w>").count(), 2);
+}
+
+#[test]
+fn test_pairs_in_a_choice() {
+    let xml = squash(&compile_plain("nu.corr{ſagt=sagt} .trans{a b=b a}").unwrap());
+    assert_eq!(
+        xml,
+        "<w>nu<choice><sic>ſagt</sic><corr>sagt</corr></choice></w><choice><orig><w>a</w><w>b</w></orig><reg><w>b</w><w>a</w></reg></choice>"
+    );
+    // Without spaces, a pair is inside its word
+    assert_eq!(squash(&compile_plain(".corr{a=b} c").unwrap()), "<w><choice><sic>a</sic><corr>b</corr></choice></w><w>c</w>");
+    assert!(compile_plain(".corr{sagt}").is_err());
+}
+
+#[test]
+fn test_reading_space_hand_and_column() {
+    let xml = squash(&compile_plain(".rdg[AM70]{Upphaf sogu} .space[3] .hs{hand2} a ///c=B b").unwrap());
+    assert_eq!(
+        xml,
+        "<rdg wit=\"AM70\"><w>Upphaf</w><w>sogu</w></rdg><w><space quantity=\"3\"/></w><handShift new=\"hand2\"/><w>a</w><cb n=\"B\"/><w>b</w>"
+    );
+}
+
+#[test]
+fn test_a_column_break_inside_a_word() {
+    let xml = squash(&compile_plain("hel~///c=B lo").unwrap());
+    assert_eq!(xml, "<w>hel<cb n=\"B\"/>lo</w>");
+}
+
+#[test]
+fn test_markup_nests_and_round_trips_as_tokens() {
+    let dsl = ".s{.name{.fname{Ari} fróði} sagði}";
+    let xml = squash(&compile_plain(dsl).unwrap());
+    assert_eq!(
+        xml,
+        "<s><name><forename><w>Ari</w></forename><w>fróði</w></name><w>sagði</w></s>"
+    );
+    let (tokens, _) = crate::identity::spanned_dsl_tokens(dsl).unwrap();
+    assert_eq!(tokens, [".s{", ".name{", ".fname{", "Ari", "}", "fróði", "}", "sagði", "}"]);
+}
+
+#[test]
+fn test_markup_mistakes_are_errors() {
+    assert!(compile_plain(".q{a .p b}").is_err());
+    // Only a reading takes brackets: otherwise they are text
+    assert_eq!(squash(&compile_plain(".q[x]").unwrap()), "<pc>.</pc><w>q</w><pc>[</pc><w>x</w><pc>]</pc>");
+    assert!(compile_plain("*{a}").is_err());
+    assert!(compile_plain(".q{a").is_err());
+}
+
+#[test]
+fn test_text_that_only_looks_like_markup() {
+    // Roman numerals and punctuation stay what they were
+    let xml = squash(&compile_plain(".i. a.b c{=e}").unwrap());
+    assert!(!xml.contains("<i>"), "{xml}");
+}
+
+#[test]
+fn test_a_page_number_that_reads_as_a_column_break_is_braced() {
+    assert_eq!(super::syntax::break_number_dsl("c=2", true), "{c=2}");
+    let xml = squash(&compile_plain("///{c=2} a").unwrap());
+    assert!(xml.starts_with("<pb n=\"c=2\"/>"), "{xml}");
+}
+
+#[test]
+fn test_supplied_text_with_an_escaped_space_is_inside_a_word() {
+    let xml = squash(&compile_plain("<hætt\\ til>").unwrap());
+    assert_eq!(xml, "<w><supplied>hætt til</supplied></w>");
 }

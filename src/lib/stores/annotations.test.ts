@@ -5,7 +5,7 @@ import { createNoteAnnotation, createRemovedLemma, createSemanticAnnotation } fr
 
 describe("removing a lemma from an imported word", () => {
     it("shows no lemma but sends the removal, and undo brings the lemma back", () => {
-        annotationStore.loadLegacyConfirmations({ 3: { lemma: "ok", msa: "xCC" } });
+        annotationStore.loadLemmas({ 3: { lemma: "ok", msa: "xCC" } });
         annotationStore.unconfirmWithHistory(3, true, true);
 
         expect(get(lemmaMappings).mappings[3]).toBeUndefined();
@@ -19,7 +19,7 @@ describe("removing a lemma from an imported word", () => {
     });
 
     it("removes the lemma outright on native documents", () => {
-        annotationStore.loadLegacyConfirmations({ 3: { lemma: "ok", msa: "xCC" } });
+        annotationStore.loadLemmas({ 3: { lemma: "ok", msa: "xCC" } });
         annotationStore.unconfirmWithHistory(3, true, false);
         expect(annotationStore.getLemmaWrites()[3]).toBeUndefined();
     });
@@ -40,7 +40,7 @@ describe("a word's normalized form", () => {
     });
 
     it("keeps the lemma when changed, and stays when the lemma is removed", () => {
-        annotationStore.loadLegacyConfirmations({ 4: { lemma: "maðr", msa: "xNC" } });
+        annotationStore.loadLemmas({ 4: { lemma: "maðr", msa: "xNC" } });
         annotationStore.setNormalized(4, "manni");
         expect(annotationStore.getLemmaWrites()[4]).toEqual({ lemma: "maðr", msa: "xNC", normalized: "manni" });
 
@@ -53,7 +53,7 @@ describe("a word's normalized form", () => {
 describe("annotation types by word", () => {
     it("lists each word's annotation types, spans on every word they cover", () => {
         annotationStore.clear();
-        annotationStore.loadLegacyConfirmations({ 1: { lemma: "ok", msa: "xCC" } });
+        annotationStore.loadLemmas({ 1: { lemma: "ok", msa: "xCC" } });
         annotationStore.add(createNoteAnnotation({ type: "word", wordIndex: 1 }, "n"), false);
         annotationStore.add(createSemanticAnnotation({ type: "span", startWord: 3, endWord: 5 }, "person"), false);
         annotationStore.add(createRemovedLemma(7), false);

@@ -70,7 +70,18 @@ fn start(path: PathBuf) -> Option<PathBuf> {
         }
     };
     let log = LOG.get_or_init(|| PerfLog { path, file: Mutex::new(file) });
-    record("rust", "perf.start", 0.0, [("version", Value::from(env!("CARGO_PKG_VERSION")))]);
+    // The build's name, as the app shows it: nightly-<commit> for nightlies
+    // (CI sets SAGA_SCRIBE_BUILD_VERSION), else the crate's version
+    let build = option_env!("SAGA_SCRIBE_BUILD_VERSION").filter(|b| !b.trim().is_empty());
+    record(
+        "rust",
+        "perf.start",
+        0.0,
+        [
+            ("version", Value::from(env!("CARGO_PKG_VERSION"))),
+            ("build", Value::from(build.unwrap_or(concat!("v", env!("CARGO_PKG_VERSION"))))),
+        ],
+    );
     Some(log.path.clone())
 }
 

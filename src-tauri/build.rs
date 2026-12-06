@@ -1,4 +1,7 @@
 fn main() {
+    // Nightly builds name themselves (see perf.rs and vite.config.ts)
+    println!("cargo:rerun-if-env-changed=SAGA_SCRIBE_BUILD_VERSION");
+
     // Windows-specific: help the linker find libxml2 from vcpkg
     #[cfg(target_os = "windows")]
     {
