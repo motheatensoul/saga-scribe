@@ -80,7 +80,7 @@
         <display_length compare="ge">800</display_length>
     </requires>
     <releases>
-        <release version="0.8.1" date="2026-12-14" type="stable">
+        <release version="0.8.1" date="2026-12-18" type="stable">
             <url>https://github.com/motheatensoul/saga-scribe/releases/tag/v0.8.1</url>
             <description>
                 <p>
